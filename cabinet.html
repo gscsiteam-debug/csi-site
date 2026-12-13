@@ -76,8 +76,9 @@ function authView(msg = "", mode = "login") {
 }
 
 async function load(user) {
-  const {data} = await db.from("profiles").select("*").eq("id", user.id).single();
+  const {data, error} = await db.from("profiles").select("*").eq("id", user.id).maybeSingle();
   me = data;
+  if (error) { document.getElementById("who").innerHTML = esc(user.email) + ' · <a href="#" id="out">Вийти</a>'; document.getElementById("out").onclick = e => { e.preventDefault(); db.auth.signOut(); }; return app.innerHTML = '<div class="box"><h1>Не вдалося прочитати профіль</h1><p class="m">' + esc(error.message) + '</p></div>'; }
   document.getElementById("who").innerHTML = esc(user.email) + ' · <a href="#" id="out">Вийти</a>';
   document.getElementById("out").onclick = e => { e.preventDefault(); db.auth.signOut(); };
   if (!me || me.status === "pending") return app.innerHTML = '<div class="box"><h1>Очікуйте схвалення</h1><p>Ваш запит отримано. Адміністратор Спілки перевірить його й відкриє доступ.</p></div>';
