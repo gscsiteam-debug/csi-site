@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>Кабінет — ГС «ЦСІ»</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/png" href="assets/favicon-32.png">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--v:#8700FF;--d:#2A0051;--r:#FF2936;--g:linear-gradient(135deg,#8700FF,#FF2936)}
+*{box-sizing:border-box;margin:0}
+body{font-family:Montserrat,system-ui,sans-serif;background:#f6f0ff;color:#1A1208;line-height:1.5;min-height:100vh}
+:focus-visible{outline:3px solid var(--r);outline-offset:2px}
+.top{background:var(--d);color:#fff}
+.top .in{max-width:1000px;margin:auto;padding:12px 24px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.top img{height:40px}.top a{color:#fff;text-decoration:none;font-size:14px}
+main{max-width:1000px;margin:32px auto;padding:0 24px}
+h1{font-size:28px;font-weight:800;margin-bottom:16px}
+h3{font-size:16px;font-weight:600}
+.box{background:#fff;border-radius:20px;padding:24px;margin-bottom:16px}
+.auth{max-width:420px;margin:60px auto}
+input,textarea,select{width:100%;padding:12px 14px;border-radius:12px;border:1px solid #d9c9f3;font:400 15px Montserrat;margin-bottom:10px;background:#fff}
+textarea{min-height:90px}
+.btn{padding:11px 22px;border-radius:99px;border:0;background:var(--g);color:#fff;font:600 14px Montserrat;cursor:pointer}
+.btn.s{background:#ede3ff;color:var(--d)}.btn.x{background:#ffe3e5;color:#b00014}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.tabs button{padding:9px 18px;border-radius:99px;border:0;background:#fff;font:600 14px Montserrat;cursor:pointer}
+.tabs button.on{background:var(--v);color:#fff}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.m{font-size:13px;color:#5b4b73}
+.tag{display:inline-block;padding:2px 10px;border-radius:99px;background:#ede3ff;font-size:12px;font-weight:600}
+.new{background:#ffe3e5;color:#b00014}
+.msg{padding:10px 14px;border-radius:12px;margin-bottom:10px;font-size:14px;background:#ede3ff}
+label.c{display:inline-flex;gap:6px;align-items:center;margin-right:14px;font-size:14px}
+label.c input{width:auto;margin:0}
+</style>
+</head>
+<body>
+<div class="top"><div class="in"><a href="./"><img src="assets/logo-full-uk-white.png" alt="ГС «ЦСІ»"></a><span id="who" class="m" style="color:#d6c2f2"></span></div></div>
+<main id="app"></main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const db = window.supabase.createClient("https://pqcuarqgwzmjpnxespvy.supabase.co", "sb_publishable_8ST0o1owRX51wXxuH-nBVw_tPP7oevG");
+const SECTIONS = {documents:"Документи", projects:"Проєкти", training:"Навчання"};
+const app = document.getElementById("app");
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmt = d => new Date(d).toLocaleString("uk-UA", {dateStyle:"medium", timeStyle:"short"});
+let me = null, tab = "messages";
+
+db.auth.getSession().then(({data:{session}}) => session ? load(session.user) : authView());
+db.auth.onAuthStateChange(ev => { if (ev === "SIGNED_OUT") authView(); });
+
+function authView(msg = "", mode = "login") {
+  document.getElementById("who").textContent = "";
+  const reg = mode === "reg";
+  app.innerHTML = `<form class="box auth" id="af"><h1>${reg ? "Реєстрація" : "Вхід у кабінет"}</h1>
+    ${reg ? '<input name="name" placeholder="Ім’я та прізвище" required>' : ""}
+    <input name="email" type="email" placeholder="E-mail" required autocomplete="email">
+    <input name="pass" type="password" placeholder="Пароль (від 8 символів)" minlength="8" required autocomplete="${reg ? "new-password" : "current-password"}">
+    <button class="btn" style="width:100%">${reg ? "Зареєструватися" : "Увійти"}</button>
+    <p class="m" id="am" role="status" style="margin-top:12px">${msg}</p>
+    <p class="m" style="margin-top:8px"><a href="#" id="sw">${reg ? "Вже є акаунт? Увійти" : "Немає акаунта? Зареєструватися"}</a></p></form>`;
+  document.getElementById("sw").onclick = e => { e.preventDefault(); authView("", reg ? "login" : "reg"); };
+  document.getElementById("af").onsubmit = async e => {
+    e.preventDefault(); const f = e.target, m = document.getElementById("am"); m.textContent = "Зачекайте…";
+    if (reg) {
+      const {error} = await db.auth.signUp({email:f.email.value, password:f.pass.value, options:{data:{full_name:f.name.value}, emailRedirectTo:location.href}});
+      m.textContent = error ? "Не вдалося зареєструватися: " + error.message : "Готово. Перейдіть за посиланням у листі, щоб підтвердити пошту, а далі дочекайтеся схвалення адміністратором.";
+    } else {
+      const {data, error} = await db.auth.signInWithPassword({email:f.email.value, password:f.pass.value});
+      if (error) m.textContent = "Невірний e-mail або пароль."; else load(data.user);
+    }
+  };
+}
+
+async function load(user) {
+  const {data} = await db.from("profiles").select("*").eq("id", user.id).single();
+  me = data;
+  document.getElementById("who").innerHTML = esc(user.email) + ' · <a href="#" id="out">Вийти</a>';
+  document.getElementById("out").onclick = e => { e.preventDefault(); db.auth.signOut(); };
+  if (!me || me.status === "pending") return app.innerHTML = '<div class="box"><h1>Очікуйте схвалення</h1><p>Ваш запит отримано. Адміністратор Спілки перевірить його й відкриє доступ.</p></div>';
+  if (me.status === "rejected") return app.innerHTML = '<div class="box"><h1>Доступ не надано</h1><p>Якщо це помилка, зверніться до відділу зв’язків з громадськістю.</p></div>';
+  me.status === "admin" ? adminView() : memberView();
+}
+
+async function memberView() {
+  const {data} = await db.from("materials").select("*").order("created_at", {ascending:false});
+  const acc = (me.access || []).map(a => SECTIONS[a] || a).join(", ") || "поки немає";
+  app.innerHTML = `<h1>Вітаємо, ${esc(me.full_name)}</h1><p class="m" style="margin-bottom:16px">Ваші розділи: ${esc(acc)}</p>` +
+    ((data || []).map(x => `<div class="box"><span class="tag">${esc(SECTIONS[x.section] || x.section)}</span><h3 style="margin:8px 0">${esc(x.title)}</h3><p style="white-space:pre-wrap">${esc(x.body)}</p></div>`).join("") || '<div class="box">Матеріалів поки немає.</div>');
+}
+
+const TABS = {messages:"Повідомлення", users:"Користувачі", news:"Новини", team:"Команда", materials:"Матеріали"};
+function adminView() {
+  app.innerHTML = `<h1>Панель адміністратора</h1><div class="tabs">${Object.entries(TABS).map(([k, v]) => `<button data-tab="${k}" class="${k === tab ? "on" : ""}">${v}</button>`).join("")}</div><div id="pane"></div>`;
+  panes[tab]();
+}
+const pane = () => document.getElementById("pane");
+const form = (name, html) => `<form class="box" data-form="${name}">${html}<button class="btn">Додати</button></form>`;
+
+const panes = {
+  async messages() {
+    const {data} = await db.from("messages").select("*").order("created_at", {ascending:false});
+    pane().innerHTML = (data || []).map(x => `<div class="box"><div class="row"><h3>${esc(x.name)} · <a href="mailto:${esc(x.email)}">${esc(x.email)}</a></h3><span class="m">${fmt(x.created_at)} ${x.handled ? "" : '<span class="tag new">нове</span>'}</span></div><p style="margin:10px 0;white-space:pre-wrap">${esc(x.message)}</p><button class="btn s" data-act="handled" data-id="${x.id}" data-v="${x.handled ? 0 : 1}">${x.handled ? "Повернути в нові" : "Опрацьовано"}</button> <button class="btn x" data-act="del" data-t="messages" data-id="${x.id}">Видалити</button></div>`).join("") || '<div class="box">Повідомлень поки немає.</div>';
+  },
+  async users() {
+    const {data} = await db.from("profiles").select("*").order("created_at", {ascending:false});
+    const st = {pending:"Очікує", member:"Член", admin:"Адміністратор", rejected:"Відхилено"};
+    pane().innerHTML = (data || []).map(u => `<div class="box" data-u="${u.id}"><div class="row"><h3>${esc(u.full_name)} <span class="m">${esc(u.email)}</span></h3><span class="m">${fmt(u.created_at)}</span></div>
+      <div style="margin:10px 0"><select data-f="status" ${u.id === me.id ? "disabled" : ""}>${Object.entries(st).map(([k, v]) => `<option value="${k}" ${u.status === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+      ${Object.entries(SECTIONS).map(([k, v]) => `<label class="c"><input type="checkbox" data-f="acc" value="${k}" ${(u.access || []).includes(k) ? "checked" : ""}>${v}</label>`).join("")}</div>
+      <button class="btn" data-act="saveuser" data-id="${u.id}">Зберегти</button></div>`).join("");
+  },
+  async news() {
+    const {data} = await db.from("news").select("*").order("published_at", {ascending:false});
+    pane().innerHTML = form("news", '<input name="title" placeholder="Заголовок" required><textarea name="body" placeholder="Текст"></textarea><label class="c"><input type="checkbox" name="published" checked>Опублікувати одразу</label>') +
+      (data || []).map(x => `<div class="box"><div class="row"><h3>${esc(x.title)}</h3><span class="tag">${x.published ? "опубліковано" : "чернетка"}</span></div><p class="m" style="margin:8px 0">${fmt(x.published_at)}</p><button class="btn s" data-act="pub" data-id="${x.id}" data-v="${x.published ? 0 : 1}">${x.published ? "Зняти з публікації" : "Опублікувати"}</button> <button class="btn x" data-act="del" data-t="news" data-id="${x.id}">Видалити</button></div>`).join("");
+  },
+  async team() {
+    const {data} = await db.from("team").select("*").order("sort");
+    pane().innerHTML = form("team", '<input name="name" placeholder="Ім’я ПРІЗВИЩЕ" required><input name="role" placeholder="Посада" required><input name="org" placeholder="Організація (необов’язково)"><input name="sort" type="number" placeholder="Порядок (1, 2, 3…)" value="0">') +
+      (data || []).map(x => `<div class="box row"><span><h3>${esc(x.name)}</h3><span class="m">${esc(x.role)} · №${x.sort}</span></span><button class="btn x" data-act="del" data-t="team" data-id="${x.id}">Видалити</button></div>`).join("");
+  },
+  async materials() {
+    const {data} = await db.from("materials").select("*").order("created_at", {ascending:false});
+    pane().innerHTML = form("materials", `<input name="title" placeholder="Назва" required><textarea name="body" placeholder="Текст або посилання"></textarea><select name="section">${Object.entries(SECTIONS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select>`) +
+      (data || []).map(x => `<div class="box row"><span><h3>${esc(x.title)}</h3><span class="tag">${esc(SECTIONS[x.section] || x.section)}</span></span><button class="btn x" data-act="del" data-t="materials" data-id="${x.id}">Видалити</button></div>`).join("");
+  }
+};
+
+app.addEventListener("click", async e => {
+  const t = e.target.closest("[data-tab]");
+  if (t) { tab = t.dataset.tab; return adminView(); }
+  const b = e.target.closest("[data-act]"); if (!b) return;
+  const {act, id, v, t: table} = b.dataset;
+  if (act === "del") { if (!confirm("Видалити назавжди?")) return; await db.from(table).delete().eq("id", id); }
+  if (act === "handled") await db.from("messages").update({handled: v === "1"}).eq("id", id);
+  if (act === "pub") await db.from("news").update({published: v === "1"}).eq("id", id);
+  if (act === "saveuser") {
+    const c = b.closest("[data-u]");
+    const {error} = await db.from("profiles").update({status: c.querySelector("[data-f=status]").value, access: [...c.querySelectorAll("[data-f=acc]:checked")].map(i => i.value)}).eq("id", id);
+    b.textContent = error ? "Помилка" : "Збережено"; return;
+  }
+  panes[tab]();
+});
+app.addEventListener("submit", async e => {
+  const n = e.target.dataset.form; if (!n) return; e.preventDefault();
+  const f = e.target, row = Object.fromEntries(new FormData(f));
+  if (n === "news") row.published = f.published.checked;
+  if (n === "team") row.sort = +row.sort || 0;
+  const {error} = await db.from(n).insert(row);
+  if (error) alert("Помилка: " + error.message); else panes[tab]();
+});
+</script>
+</body>
+</html>
