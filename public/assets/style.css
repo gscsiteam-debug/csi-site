@@ -1,0 +1,15 @@
+:root{--p:#8700FF;--d:#2A0051;--r:#FF2936;--t:#1A1208;--l:#EADCFF;--b:#E3DAF2;--g:linear-gradient(135deg,#8700FF,#FF2936)}
+*{box-sizing:border-box}html{scroll-padding-top:12px}body{margin:0;font:16px/1.5 Montserrat,Arial,sans-serif;color:var(--t);background:#fff}
+a{color:var(--p)}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--d);outline-offset:2px}
+header{background:var(--g);color:#fff;padding:14px 20px}.w{max-width:1120px;margin:auto;padding:0 20px}header .w{padding:0}
+.brand{display:flex;align-items:center;gap:14px;text-decoration:none;color:#fff;margin-bottom:12px}.brand img{height:64px}.brand span{font-weight:600;font-size:1.05rem}
+nav ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}nav a{display:block;background:#fff;color:var(--d);text-decoration:none;font-weight:600;font-size:.9rem;padding:7px 16px;border-radius:99px}nav a[aria-current]{background:var(--d);color:#fff}
+main{padding:36px 0 56px}h1{font-size:clamp(1.6rem,4vw,2.4rem);line-height:1.15;margin:0 0 14px}h2{font-size:1.5rem;margin:44px 0 16px}h3{margin:0 0 6px}
+.hero{background:var(--l);border-radius:20px;padding:36px;margin-bottom:8px}.hero p{max-width:60ch;font-size:1.1rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px}.card{border:1px solid var(--b);border-radius:16px;padding:20px;background:#fff}.card p{margin:0}
+.btn{display:inline-block;background:var(--g);color:#fff;border:0;border-radius:99px;padding:11px 26px;font:700 .95rem Montserrat,Arial,sans-serif;text-decoration:none;cursor:pointer}
+.alert{border:2px solid var(--r);border-radius:16px;padding:20px;background:#fff}.empty{background:#F5EFFF;border-radius:16px;padding:22px}
+ul.l{padding-left:20px}ul.l li{margin:8px 0}label{display:block;font-weight:600;margin:14px 0 4px}input,select,textarea{width:100%;font:inherit;padding:10px 12px;border:1px solid #8a7aa0;border-radius:10px}input[type=checkbox]{width:auto;margin-right:8px}
+.ck{font-weight:400}#msg{margin-top:14px;font-weight:600}.hp{position:absolute;left:-9999px}
+footer{background:var(--d);color:#fff;padding:28px 0}footer a{color:#fff}footer ul{list-style:none;padding:0;margin:0 0 14px;display:flex;flex-wrap:wrap;gap:6px 20px}
+@media(max-width:600px){.hero{padding:22px}.brand img{height:48px}}
