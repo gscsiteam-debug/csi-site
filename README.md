@@ -1,4 +1,24 @@
-# csi-site — сайт ГС «ЦСІ»
+# Сайт ГС «ЦСІ»
 
-index.html — сайт; assets/ — логотипи й іконки; schema.sql — база Supabase (виконується в Supabase, на GitHub лише для архіву); .nojekyll — потрібен для GitHub Pages.
+Структура: `public/` – сам сайт (його публікує Cloudflare), `supabase/schema.sql` – таблиця заявок, `wrangler.jsonc` – налаштування Cloudflare.
 
+## 1. Підготовка
+- У `public/assets/` додайте `logo-full-white.svg` (повний білий логотип) і `favicon.png` (скорочений логотип).
+- Supabase: створіть окремий проєкт Спілки, виконайте `supabase/schema.sql` (SQL Editor). У `public/config.js` вставте Project URL і публічний anon-ключ. Ключ `service_role` ніколи не вставляйте.
+
+## 2. GitHub
+Створіть репозиторій і завантажте в нього весь вміст цієї папки (`public`, `supabase`, `wrangler.jsonc`, `README.md`).
+
+## 3. Cloudflare
+Dashboard → Workers & Pages → Create → підключіть GitHub-репозиторій.
+- Варіант Pages: Framework preset – None, Build command – порожньо, Build output directory – `public`.
+- Варіант Workers (як на ridni.dp.ua): Cloudflare візьме `wrangler.jsonc`, збірка не потрібна; Deploy command – `npx wrangler deploy`.
+Кожен коміт у `main` публікується автоматично.
+
+## 4. Домен
+- Домен уже куплений. Якщо його DNS на Cloudflare (домен доданий у Cloudflare як Zone), відкрийте проєкт → Custom domains → Add і вкажіть домен. Записи Cloudflare створить сам.
+- Якщо DNS ще в реєстратора: додайте домен у Cloudflare (Add a site) і замініть у реєстратора NS-сервери на ті, що покаже Cloudflare. Далі кроки як вище.
+- У розділі SSL/TLS режим Full (strict); увімкніть Always Use HTTPS.
+
+## 5. Заявки
+Supabase → Table Editor → `requests`. Анонімний відвідувач може лише додавати рядки, читати їх не може.
