@@ -3,7 +3,7 @@
 Структура: `public/` – сам сайт (його публікує Cloudflare), `supabase/schema.sql` – таблиця заявок, `wrangler.jsonc` – налаштування Cloudflare.
 
 ## 1. Підготовка
-- У `public/assets/` додайте `logo-full-white.svg` (повний білий логотип) і `favicon.png` (скорочений логотип).
+- Логотипи вже в `public/assets/` (витягнуті з брендбуку): повні та скорочені, чорні й білі, укр. та англ. Шапка використовує `logo-full-black.png`, підвал – `logo-full-white.png`, значок вкладки – `favicon.png`.
 - Supabase: створіть окремий проєкт Спілки, виконайте `supabase/schema.sql` (SQL Editor). У `public/config.js` вставте Project URL і публічний anon-ключ. Ключ `service_role` ніколи не вставляйте.
 
 ## 2. GitHub
