@@ -24,7 +24,7 @@ initEdit(ready);
 function initEdit(ready){
 if(new URLSearchParams(location.search).get('edit')!=='1')return;
 const bar=document.createElement('div');bar.id='cmsbar';
-bar.innerHTML='<div class="cb-t"><b>Режим редагування</b><span id="cb-s">Клацніть на текст, щоб змінити його</span></div><div class="cb-b"><button type="button" id="cb-save" class="btn" disabled>Зберегти зміни</button><button type="button" id="cb-undo" class="btn l" disabled>Скасувати зміни</button><a class="btn l" id="cb-out" href="panel.html#site">Повернутися в адмінпанель</a></div>';
+bar.innerHTML='<div class="cb-t"><b>Режим редагування, версія 3</b><span id="cb-s">Клацніть на текст, щоб змінити його</span></div><div class="cb-b"><button type="button" id="cb-save" class="btn" disabled>Зберегти зміни</button><button type="button" id="cb-undo" class="btn l" disabled>Скасувати зміни</button><a class="btn l" id="cb-out" href="panel.html#site">Повернутися в адмінпанель</a></div>';
 const st=document.createElement('style');st.textContent=
 '#cmsbar{position:fixed;left:12px;right:12px;bottom:12px;z-index:100;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;background:#2A0051;color:#fff;padding:14px 20px;border-radius:22px;box-shadow:0 10px 30px #0006}'+
 '#cmsbar .cb-t b{display:block}#cmsbar .cb-b{display:flex;flex-wrap:wrap;gap:10px}#cmsbar button:disabled{opacity:.5;cursor:default}body.cms-on{padding-bottom:150px}.cms-ed{outline:2px dashed #b36bff;outline-offset:3px;cursor:text}.cms-ed:focus{outline-style:solid}';
@@ -51,14 +51,16 @@ bs.onclick=async()=>{bs.disabled=true;S.textContent='Зберігаємо…';
     if(!session){S.textContent='Спочатку увійдіть у панель.';bs.disabled=false;location.href='panel.html?next=edit';return}
     const up=[],del=[];
     dirty().forEach(el=>{const v=norm(el.textContent);if(!v||v===el.dataset.o)del.push(el.dataset.k);else up.push({key:el.dataset.k,value:v})});
+    if(!up.length&&!del.length)throw{message:'не знайдено жодної зміни для запису'};
     if(up.length){const {error}=await sb.from('site_content').upsert(up);if(error)throw error}
     if(del.length){const {error}=await sb.from('site_content').delete().in('key',del);if(error)throw error}
+    /* читаємо з бази так, як звичайний відвідувач, і звіряємо кожен текст */
+    const m={};(await get('site_content?select=key,value&t='+Date.now()).catch(e=>{throw{message:'відвідувачі не можуть прочитати тексти (помилка '+e+')'}})).forEach(r=>m[r.key]=r.value);
+    const bad=up.filter(r=>m[r.key]!==r.value).length+del.filter(k=>m[k]!==undefined).length;
+    if(bad)throw{message:'у базу не записалося змін: '+bad+' з '+(up.length+del.length)+'. Перевірте право «Редагування сайту»'};
     dirty().forEach(el=>{if(!norm(el.textContent))el.textContent=el.dataset.o});
     list.forEach(el=>base.set(el,el.textContent));refresh();
-    /* перевірка: читаємо так, як звичайний відвідувач */
-    const m={};(await get('site_content?select=key,value').catch(e=>{throw{message:'збережено, але відвідувачі не можуть прочитати (помилка '+e+')'}})).forEach(r=>m[r.key]=r.value);
-    if(up.some(r=>m[r.key]!==r.value))throw{message:'база прийняла запит, але зміни в ній не з’явилися'};
-    S.textContent='Збережено й перевірено: зміни вже на сайті.';
+    S.textContent='Перевірено в базі: записано '+up.length+', повернено до початкових '+del.length+' (версія 3).';
   }catch(e){console.error(e);S.textContent='Не вдалося зберегти: '+(e.message||'збій зв’язку');bs.disabled=false}};
 }
 })();
