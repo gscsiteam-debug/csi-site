@@ -83,3 +83,5 @@ a.nc:hover{transform:translateY(-6px);box-shadow:0 20px 44px rgba(30,0,70,.35)}
 .cp{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}.cp a{font-weight:600;font-size:.85rem;text-decoration:none;border:1px solid rgba(255,255,255,.5);border-radius:99px;padding:7px 18px}.cp a:hover{background:#fff;color:var(--d)}
 .org-svg{display:block;width:100%;height:auto;margin-top:6px}.org-list{display:none;flex-direction:column;align-items:center;gap:0;margin-top:6px}.org-list .og{width:100%}.org-list .nd{width:100%;max-width:340px}.org-list .grp{background:#F7F2FF;border-radius:22px;padding:14px;width:100%;max-width:380px;display:flex;flex-direction:column;align-items:center;gap:10px}.org-list .grp small{font-size:.7rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#7A5FA0}
 @media(max-width:760px){.org-svg{display:none}.org-list{display:flex}}
+
+.lang{margin-left:auto;font:700 .85rem Montserrat,sans-serif;color:var(--d);background:none;border:2px solid var(--l);border-radius:99px;padding:7px 14px;cursor:pointer}.lang+.hb,.lang~.bm{margin-left:8px}
