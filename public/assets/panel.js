@@ -33,10 +33,10 @@ function loginView(){
   '<form id="f2" hidden><p class="ok" id="sent"></p><label for="cd">Код із листа</label><input id="cd" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required><p><button class="btn" type="submit">Увійти</button> <button class="btn l dk" type="button" id="back">Змінити адресу</button></p></form><p id="lmsg" class="err" role="status"></p></div>';
   let em='';
   $('#f1').onsubmit=async e=>{e.preventDefault();em=$('#em').value.trim().toLowerCase();const m=$('#lmsg');m.textContent='';
-    try{const {data}=await sb.rpc('can_login',{e:em});
+    try{const {data,error:ce}=await sb.rpc('can_login',{e:em});if(ce)throw ce;
       if(data===true){const {error}=await sb.auth.signInWithOtp({email:em,options:{shouldCreateUser:true}});if(error)throw error}
       $('#f1').hidden=true;$('#f2').hidden=false;$('#sent').textContent='Якщо адресу '+em+' внесено до списку членів Спілки, ми надіслали на неї код. Лист може прийти протягом кількох хвилин.';$('#cd').focus()
-    }catch(x){m.textContent='Не вдалося надіслати код. Спробуйте за кілька хвилин.'}};
+    }catch(x){console.error(x);m.textContent='Не вдалося надіслати код. Спробуйте за кілька хвилин.'}};
   $('#back').onclick=()=>{$('#f2').hidden=true;$('#f1').hidden=false;$('#lmsg').textContent=''};
   $('#f2').onsubmit=async e=>{e.preventDefault();const m=$('#lmsg');m.textContent='';
     const {error}=await sb.auth.verifyOtp({email:em,token:$('#cd').value.trim(),type:'email'});
