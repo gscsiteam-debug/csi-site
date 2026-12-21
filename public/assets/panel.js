@@ -1,0 +1,234 @@
+/* Панель для членів Спілки (ГС «ЦСІ»). Працює на Supabase: вхід за кодом із листа, права доступу задає таблиця members. */
+(function(){
+'use strict';
+const C=window.CSI||{};
+const $=(s,r)=>(r||document).querySelector(s);
+const $$=(s,r)=>[...(r||document).querySelectorAll(s)];
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fd=d=>d?new Date(d).toLocaleString('uk-UA',{dateStyle:'medium',timeStyle:'short'}):'—';
+const fday=d=>d?new Date(d).toLocaleDateString('uk-UA',{day:'numeric',month:'long',year:'numeric'}):'';
+const app=$('#app');
+const PERMS={site:'Редагування сайту',news:'Новини та кейси',docs:'Матеріали й шаблони',users:'Учасники та доступи',inbox:'Приймання заяв'};
+const STAT={new:'Нова',viewed:'Переглянуто',accepted:'Прийнято',needs_fix:'Потребує доопрацювання',rejected:'Відхилено'};
+const PRESETS={head:{label:'Голова / Генеральний секретар (повний доступ)',level:'body',perms:['site','news','docs','users','inbox']},
+  body:{label:'Керівний або контрольний орган',level:'body',perms:['inbox']},
+  member:{label:'Звичайний член Спілки',level:'member',perms:[]}};
+const FILE_OK=['pdf','doc','docx','odt','xls','xlsx','jpg','jpeg','png'];
+let sb,ME=null,UID=null,EMAIL='';
+
+function toast(t,bad){let e=$('#toast');if(!e){e=document.createElement('div');e.id='toast';document.body.appendChild(e)}
+  e.textContent=t;e.className=bad?'bad show':'show';clearTimeout(toast.t);toast.t=setTimeout(()=>e.className='',4200)}
+const fail=e=>{console.error(e);toast((e&&e.message)?e.message:'Сталася помилка. Спробуйте ще раз.',true)};
+const ext=n=>(n.split('.').pop()||'').toLowerCase();
+const uuid=()=>crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random().toString(16).slice(2);
+
+if(!C.SUPABASE_URL||!C.SUPABASE_ANON_KEY||!window.supabase){
+  app.innerHTML='<div class="pcard"><h2>Панель ще не підключена</h2><p>У файлі <code>config.js</code> потрібно вказати адресу проєкту Supabase та публічний ключ.</p></div>';return}
+sb=window.supabase.createClient(C.SUPABASE_URL,C.SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+
+/* ============ вхід ============ */
+function loginView(){
+  app.innerHTML='<div class="pcard lg"><h2>Вхід для членів Спілки</h2><p>Введіть електронну адресу, яку внесено до списку членів Спілки. Ми надішлемо на неї одноразовий код.</p>'+
+  '<form id="f1"><label for="em">Електронна пошта</label><input id="em" type="email" required autocomplete="email"><p><button class="btn" type="submit">Отримати код</button></p></form>'+
+  '<form id="f2" hidden><p class="ok" id="sent"></p><label for="cd">Код із листа</label><input id="cd" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required><p><button class="btn" type="submit">Увійти</button> <button class="btn l dk" type="button" id="back">Змінити адресу</button></p></form><p id="lmsg" class="err" role="status"></p></div>';
+  let em='';
+  $('#f1').onsubmit=async e=>{e.preventDefault();em=$('#em').value.trim().toLowerCase();const m=$('#lmsg');m.textContent='';
+    try{const {data}=await sb.rpc('can_login',{e:em});
+      if(data===true){const {error}=await sb.auth.signInWithOtp({email:em,options:{shouldCreateUser:true}});if(error)throw error}
+      $('#f1').hidden=true;$('#f2').hidden=false;$('#sent').textContent='Якщо адресу '+em+' внесено до списку членів Спілки, ми надіслали на неї код. Лист може прийти протягом кількох хвилин.';$('#cd').focus()
+    }catch(x){m.textContent='Не вдалося надіслати код. Спробуйте за кілька хвилин.'}};
+  $('#back').onclick=()=>{$('#f2').hidden=true;$('#f1').hidden=false;$('#lmsg').textContent=''};
+  $('#f2').onsubmit=async e=>{e.preventDefault();const m=$('#lmsg');m.textContent='';
+    const {error}=await sb.auth.verifyOtp({email:em,token:$('#cd').value.trim(),type:'email'});
+    if(error){m.textContent='Невірний або прострочений код.';return}boot()}}
+
+async function boot(){
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session){loginView();return}
+  UID=session.user.id;EMAIL=(session.user.email||'').toLowerCase();
+  const {data,error}=await sb.from('members').select('*').eq('email',EMAIL).maybeSingle();
+  if(error||!data||!data.active){
+    app.innerHTML='<div class="pcard lg"><h2>Доступ не надано</h2><p>Адреса '+esc(EMAIL)+' не внесена до списку членів Спілки або доступ вимкнено. Зверніться до Голови Спілки.</p><p><button class="btn" id="so">Вийти</button></p></div>';
+    $('#so').onclick=async()=>{await sb.auth.signOut();loginView()};return}
+  ME=data;sb.rpc('touch_login').then(()=>{},()=>{});
+  if(new URLSearchParams(location.search).get('next')==='edit'&&ME.perms.includes('site')){location.replace('index.html?edit=1');return}
+  shell()}
+
+/* ============ каркас ============ */
+const has=p=>ME.perms.includes(p);
+let badge=0;
+async function shell(){
+  if(has('inbox')){const {count}=await sb.from('submissions').select('id',{count:'exact',head:true}).eq('to_email',EMAIL).eq('status','new');badge=count||0}
+  const T=[['docs','Матеріали'],['apply','Заяви']];
+  if(has('inbox'))T.push(['inbox','Вхідні'+(badge?' <i class="bdg">'+badge+'</i>':'')]);
+  if(has('docs'))T.push(['mdocs','Керування матеріалами']);
+  if(has('news'))T.push(['news','Новини та кейси']);
+  if(has('site'))T.push(['site','Сайт']);
+  if(has('users'))T.push(['users','Учасники та доступи']);
+  app.innerHTML='<div class="ptop"><div><b>'+esc(ME.full_name||EMAIL)+'</b><span>'+esc(ME.position||(ME.level==='body'?'Орган Спілки':'Член Спілки'))+'</span></div><div class="pta"><a class="btn l dk" href="index.html">На сайт</a><button class="btn l dk" id="so" type="button">Вийти</button></div></div>'+
+  '<nav class="ptabs" id="tabs">'+T.map(t=>'<a href="#'+t[0]+'" data-t="'+t[0]+'">'+t[1]+'</a>').join('')+'</nav><div id="view"></div>';
+  $('#so').onclick=async()=>{await sb.auth.signOut();location.hash='';ME=null;loginView()};
+  window.onhashchange=route;route()}
+const VIEWS={};
+function route(){const t=(location.hash||'#docs').slice(1);const ok=$$('#tabs a').map(a=>a.dataset.t);const k=ok.includes(t)?t:'docs';
+  $$('#tabs a').forEach(a=>a.classList.toggle('on',a.dataset.t===k));const v=$('#view');v.innerHTML='<p class="mut">Завантаження…</p>';VIEWS[k](v).catch(fail)}
+
+function modal(title,html,wide){const m=document.createElement('div');m.className='mdl';m.innerHTML='<div class="mbx'+(wide?' wide':'')+'" role="dialog" aria-modal="true"><div class="mh"><h3>'+esc(title)+'</h3><button type="button" class="mx" aria-label="Закрити">×</button></div><div class="mb">'+html+'</div></div>';
+  document.body.appendChild(m);document.body.classList.add('nos');const close=()=>{m.remove();document.body.classList.remove('nos');if(m.onclose)m.onclose()};
+  $('.mx',m).onclick=close;m.addEventListener('mousedown',e=>{if(e.target===m&&!m.noBackdrop)close()});m.close=close;return m}
+async function sign(bucket,path,name){const {data,error}=await sb.storage.from(bucket).createSignedUrl(path,120,{download:name||true});if(error)throw error;location.assign(data.signedUrl)}
+const san=h=>window.DOMPurify?DOMPurify.sanitize(h,{FORBID_TAGS:['style','form','input','iframe','object','embed','script','link','meta'],FORBID_ATTR:['style','onerror','onload','onclick']}):esc(h);
+
+/* ============ МАТЕРІАЛИ (лише перегляд) ============ */
+VIEWS.docs=async v=>{
+  const {data,error}=await sb.from('documents').select('id,title,category,audience,updated_at').eq('published',true).order('category').order('sort').order('title');if(error)throw error;
+  if(!data.length){v.innerHTML='<div class="pcard"><h2>Матеріали</h2><p class="mut">Поки що немає матеріалів для ознайомлення.</p></div>';return}
+  const g={};data.forEach(d=>(g[d.category]=g[d.category]||[]).push(d));
+  v.innerHTML='<div class="pcard"><h2>Матеріали для ознайомлення</h2><p class="mut">Положення та політики Спілки доступні лише для перегляду на цій сторінці: копіювання, друк і збереження вимкнено, а на тексті відображається Ваша адреса та час перегляду.</p></div>'+
+  Object.keys(g).map(c=>'<div class="pcard"><h3>'+esc(c)+'</h3><div class="dl2">'+g[c].map(d=>'<button class="dli" data-id="'+d.id+'" type="button"><b>'+esc(d.title)+'</b><span>Оновлено '+esc(fday(d.updated_at))+(d.audience==='body'?' · для органів Спілки':'')+'</span></button>').join('')+'</div></div>').join('');
+  $$('.dli',v).forEach(b=>b.onclick=()=>openDoc(b.dataset.id,$('b',b).textContent))};
+
+function wmURL(t){const c=document.createElement('canvas');c.width=420;c.height=240;const x=c.getContext('2d');x.translate(210,120);x.rotate(-Math.PI/7);x.font='600 15px Montserrat,Arial,sans-serif';x.fillStyle='rgba(70,0,120,.14)';x.textAlign='center';x.fillText(t,0,0);return c.toDataURL()}
+async function openDoc(id,title){
+  const {data,error}=await sb.from('documents').select('title,body_html').eq('id',id).single();if(error){fail(error);return}
+  sb.from('doc_views').insert({doc_id:id,email:EMAIL}).then(()=>{},()=>{});
+  const m=modal(data.title,'<div class="prot" id="prot"><div class="pbody">'+san(data.body_html)+'</div><div class="wmk"></div><div class="hidmsg">Вміст прихований, поки вікно неактивне. Поверніться до цієї вкладки, щоб продовжити читання.</div></div>',true);
+  m.noBackdrop=true;const root=$('#prot',m);
+  $('.wmk',m).style.backgroundImage='url('+wmURL(EMAIL+' · '+new Date().toLocaleString('uk-UA'))+')';
+  const stop=e=>{e.preventDefault();e.stopPropagation()};
+  ['contextmenu','copy','cut','dragstart','selectstart','mousedown'].forEach(ev=>root.addEventListener(ev,e=>{if(ev==='mousedown'&&e.button===0)return;stop(e)}));
+  const hide=on=>root.classList.toggle('hid',on);
+  const key=e=>{const k=(e.key||'').toLowerCase();
+    if(((e.ctrlKey||e.metaKey)&&['c','x','s','p','a','u'].includes(k))||k==='printscreen'||(e.shiftKey&&e.metaKey&&['3','4','5','s'].includes(k))||(e.metaKey&&e.shiftKey)){
+      stop(e);hide(true);try{navigator.clipboard.writeText(' ')}catch(_){}
+      if(k==='printscreen'||e.metaKey)setTimeout(()=>hide(!document.hasFocus()||document.hidden),1500)}};
+  const vis=()=>hide(document.hidden||!document.hasFocus());
+  const bp=()=>hide(true);const bl=()=>hide(true);
+  document.addEventListener('keydown',key,true);document.addEventListener('keyup',key,true);
+  window.addEventListener('blur',bl);window.addEventListener('focus',vis);document.addEventListener('visibilitychange',vis);window.addEventListener('beforeprint',bp);
+  m.onclose=()=>{document.removeEventListener('keydown',key,true);document.removeEventListener('keyup',key,true);window.removeEventListener('blur',bl);window.removeEventListener('focus',vis);document.removeEventListener('visibilitychange',vis);window.removeEventListener('beforeprint',bp)}}
+
+/* ============ ЗАЯВИ (для всіх членів) ============ */
+VIEWS.apply=async v=>{
+  const [tp,rc,sb2]=await Promise.all([sb.from('templates').select('*').order('title'),sb.rpc('recipients'),sb.from('submissions').select('*').eq('from_email',EMAIL).order('created_at',{ascending:false})]);
+  if(tp.error)throw tp.error;const T=tp.data||[],R=rc.data||[],S=sb2.data||[];
+  v.innerHTML='<div class="pcard"><h2>Шаблони заяв</h2>'+(T.length?'<div class="dl2">'+T.map(t=>'<div class="dli st"><b>'+esc(t.title)+'</b><span>'+esc(t.description)+'</span>'+(t.file_path?'<button class="btn sm" data-tp="'+t.id+'" type="button">Завантажити шаблон</button>':'')+'</div>').join('')+'</div>':'<p class="mut">Шаблонів поки що немає.</p>')+'</div>'+
+  '<div class="pcard"><h2>Надіслати документ</h2><p class="mut">Заповніть шаблон, збережіть файл і надішліть його відповідальній особі. Вона побачить документ у своїх «Вхідних», а статус розгляду Ви побачите нижче.</p>'+
+  '<form id="sf"><label for="sr">Кому</label><select id="sr" required><option value="">Оберіть одержувача</option>'+R.map(r=>'<option value="'+esc(r.email)+'">'+esc(r.full_name||r.email)+(r.position?' — '+esc(r.position):'')+'</option>').join('')+'</select>'+
+  '<label for="st">Шаблон</label><select id="st"><option value="">Інший документ</option>'+T.map(t=>'<option value="'+t.id+'" data-r="'+esc(t.recipient_email||'')+'">'+esc(t.title)+'</option>').join('')+'</select>'+
+  '<label for="sti">Тема</label><input id="sti" required maxlength="300"><label for="sn">Коментар (необов’язково)</label><textarea id="sn" rows="3" maxlength="3000"></textarea>'+
+  '<label for="sfl">Файл (PDF, Word, Excel, JPG, PNG; до 10 МБ)</label><input id="sfl" type="file" accept=".pdf,.doc,.docx,.odt,.xls,.xlsx,.jpg,.jpeg,.png" required><p><button class="btn" type="submit">Надіслати</button></p></form></div>'+
+  '<div class="pcard"><h2>Мої звернення</h2>'+(S.length?'<div class="tbl">'+S.map(s=>'<div class="row"><div><b>'+esc(s.title)+'</b><span>Кому: '+esc((R.find(r=>r.email===s.to_email)||{}).full_name||s.to_email)+' · '+esc(fd(s.created_at))+'</span>'+(s.reply?'<span class="rp">Відповідь: '+esc(s.reply)+'</span>':'')+'</div><span class="stt s-'+s.status+'">'+esc(STAT[s.status])+'</span></div>').join('')+'</div>':'<p class="mut">Ви ще нічого не надсилали.</p>')+'</div>';
+  $$('[data-tp]',v).forEach(b=>b.onclick=()=>{const t=T.find(x=>x.id===b.dataset.tp);sign('templates',t.file_path,t.title+'.'+ext(t.file_path)).catch(fail)});
+  $('#st',v).onchange=e=>{const o=e.target.selectedOptions[0];if(e.target.value){$('#sti').value=o.textContent;if(o.dataset.r&&R.some(r=>r.email===o.dataset.r))$('#sr').value=o.dataset.r}};
+  $('#sf',v).onsubmit=async e=>{e.preventDefault();const f=$('#sfl').files[0];if(!f)return;
+    if(!FILE_OK.includes(ext(f.name))){toast('Цей тип файлу не підтримується.',true);return}if(f.size>10*1048576){toast('Файл завеликий: максимум 10 МБ.',true);return}
+    const btn=$('button[type=submit]',e.target);btn.disabled=true;
+    try{const path=UID+'/'+uuid()+'.'+ext(f.name);
+      const up=await sb.storage.from('submissions').upload(path,f,{contentType:f.type||undefined});if(up.error)throw up.error;
+      const ins=await sb.from('submissions').insert({from_email:EMAIL,from_name:ME.full_name||'',to_email:$('#sr').value,template_id:$('#st').value||null,title:$('#sti').value.trim(),note:$('#sn').value.trim(),file_path:path,file_name:f.name});
+      if(ins.error){await sb.storage.from('submissions').remove([path]);throw ins.error}
+      toast('Документ надіслано.');route()}catch(x){fail(x);btn.disabled=false}}};
+
+/* ============ ВХІДНІ ============ */
+VIEWS.inbox=async v=>{
+  const {data,error}=await sb.from('submissions').select('*').eq('to_email',EMAIL).order('created_at',{ascending:false});if(error)throw error;
+  v.innerHTML='<div class="pcard"><h2>Вхідні документи</h2>'+(data.length?'<div class="tbl">'+data.map(s=>'<button class="row btnrow" data-id="'+s.id+'" type="button"><div><b>'+esc(s.title)+'</b><span>Від: '+esc(s.from_name||s.from_email)+' · '+esc(fd(s.created_at))+'</span></div><span class="stt s-'+s.status+'">'+esc(STAT[s.status])+'</span></button>').join('')+'</div>':'<p class="mut">Вхідних документів поки що немає.</p>')+'</div>';
+  $$('.btnrow',v).forEach(b=>b.onclick=()=>{const s=data.find(x=>x.id===b.dataset.id);openSub(s)})};
+function openSub(s){
+  const m=modal(s.title,'<p class="mut">Від: <b>'+esc(s.from_name||'')+'</b> '+esc(s.from_email)+' · '+esc(fd(s.created_at))+'</p>'+(s.note?'<p class="note">'+esc(s.note)+'</p>':'')+
+  (s.file_path?'<p><button class="btn sm" id="dl" type="button">Завантажити документ ('+esc(s.file_name||'файл')+')</button></p>':'')+
+  '<label for="ss">Статус</label><select id="ss">'+Object.keys(STAT).filter(k=>k!=='new').map(k=>'<option value="'+k+'"'+(s.status===k?' selected':'')+'>'+STAT[k]+'</option>').join('')+'</select>'+
+  '<label for="sr2">Відповідь заявнику</label><textarea id="sr2" rows="4" maxlength="3000">'+esc(s.reply)+'</textarea><p><button class="btn" id="sv" type="button">Зберегти</button></p>');
+  if(s.status==='new')sb.from('submissions').update({status:'viewed'}).eq('id',s.id).then(()=>{s.status='viewed'});
+  const d=$('#dl',m);if(d)d.onclick=()=>sign('submissions',s.file_path,s.file_name).catch(fail);
+  m.onclose=()=>shell().then(route);
+  $('#sv',m).onclick=async()=>{const {error}=await sb.from('submissions').update({status:$('#ss',m).value,reply:$('#sr2',m).value.trim()}).eq('id',s.id);if(error)fail(error);else{toast('Збережено.');m.close()}}}
+
+/* ============ КЕРУВАННЯ МАТЕРІАЛАМИ ТА ШАБЛОНАМИ ============ */
+VIEWS.mdocs=async v=>{
+  const [d,t,rc]=await Promise.all([sb.from('documents').select('id,title,category,audience,published,updated_at').order('category').order('sort').order('title'),sb.from('templates').select('*').order('title'),sb.rpc('recipients')]);
+  if(d.error)throw d.error;
+  v.innerHTML='<div class="pcard"><div class="hrow"><h2>Матеріали для ознайомлення</h2><button class="btn sm" id="nd" type="button">Додати матеріал</button></div>'+
+  (d.data.length?'<div class="tbl">'+d.data.map(x=>'<button class="row btnrow" data-id="'+x.id+'" type="button"><div><b>'+esc(x.title)+'</b><span>'+esc(x.category)+' · '+(x.audience==='body'?'для органів Спілки':'для всіх членів')+' · оновлено '+esc(fday(x.updated_at))+'</span></div><span class="stt '+(x.published?'s-accepted':'s-viewed')+'">'+(x.published?'Опубліковано':'Чернетка')+'</span></button>').join('')+'</div>':'<p class="mut">Матеріалів ще немає.</p>')+'</div>'+
+  '<div class="pcard"><div class="hrow"><h2>Шаблони заяв</h2><button class="btn sm" id="nt2" type="button">Додати шаблон</button></div>'+
+  ((t.data||[]).length?'<div class="tbl">'+t.data.map(x=>'<button class="row btnrow" data-tid="'+x.id+'" type="button"><div><b>'+esc(x.title)+'</b><span>'+esc(x.description)+'</span></div></button>').join('')+'</div>':'<p class="mut">Шаблонів ще немає.</p>')+'</div>';
+  $('#nd',v).onclick=()=>docForm(null);$$('[data-id]',v).forEach(b=>b.onclick=()=>docForm(b.dataset.id));
+  $('#nt2',v).onclick=()=>tplForm(null,rc.data||[]);$$('[data-tid]',v).forEach(b=>b.onclick=()=>tplForm((t.data||[]).find(x=>x.id===b.dataset.tid),rc.data||[]))};
+
+async function docForm(id){
+  let d={title:'',category:'Положення',audience:'members',published:true,sort:0,body_html:''};
+  if(id){const r=await sb.from('documents').select('*').eq('id',id).single();if(r.error){fail(r.error);return}d=r.data}
+  const m=modal(id?'Редагувати матеріал':'Новий матеріал','<label>Назва</label><input id="dt" value="'+esc(d.title)+'" maxlength="300">'+
+  '<div class="two"><div><label>Розділ</label><input id="dc" list="cats" value="'+esc(d.category)+'"><datalist id="cats"><option>Положення</option><option>Політика</option><option>Регламент</option><option>Інше</option></datalist></div><div><label>Кому доступний</label><select id="da"><option value="members"'+(d.audience==='members'?' selected':'')+'>Усім членам Спілки</option><option value="body"'+(d.audience==='body'?' selected':'')+'>Лише органам Спілки</option></select></div></div>'+
+  '<div class="two"><div><label>Порядок у розділі (число)</label><input id="ds" type="number" value="'+esc(d.sort)+'"></div><div><label class="ck"><input id="dp" type="checkbox"'+(d.published?' checked':'')+'> Опубліковано</label></div></div>'+
+  '<label>Текст</label><div class="rtb">'+[['bold','B'],['italic','I'],['underline','U'],['h2','Заголовок'],['p','Абзац'],['insertUnorderedList','• Список'],['insertOrderedList','1. Список'],['undo','↶']].map(b=>'<button type="button" data-c="'+b[0]+'">'+b[1]+'</button>').join('')+'</div><div id="dbody" class="rte" contenteditable="true">'+san(d.body_html)+'</div><p class="mut">Можна вставляти текст із Word. Форматування буде спрощено автоматично.</p>'+
+  '<p><button class="btn" id="dsv" type="button">Зберегти</button> '+(id?'<button class="btn l dk" id="ddl" type="button">Видалити</button>':'')+'</p>',true);
+  m.noBackdrop=true;
+  $$('.rtb button',m).forEach(b=>b.onmousedown=e=>{e.preventDefault();const c=b.dataset.c;if(c==='h2'||c==='p')document.execCommand('formatBlock',false,c);else document.execCommand(c)});
+  $('#dsv',m).onclick=async()=>{const row={title:$('#dt',m).value.trim(),category:$('#dc',m).value.trim()||'Положення',audience:$('#da',m).value,published:$('#dp',m).checked,sort:parseInt($('#ds',m).value)||0,body_html:san($('#dbody',m).innerHTML),updated_by:EMAIL,updated_at:new Date().toISOString()};
+    if(!row.title){toast('Вкажіть назву.',true);return}
+    const r=id?await sb.from('documents').update(row).eq('id',id):await sb.from('documents').insert(row);if(r.error)fail(r.error);else{toast('Збережено.');m.close();route()}};
+  const del=$('#ddl',m);if(del)del.onclick=async()=>{if(!confirm('Видалити матеріал назавжди?'))return;const r=await sb.from('documents').delete().eq('id',id);if(r.error)fail(r.error);else{m.close();route()}}}
+
+function tplForm(t,R){
+  t=t||{title:'',description:'',file_path:'',recipient_email:''};
+  const m=modal(t.id?'Редагувати шаблон':'Новий шаблон','<label>Назва</label><input id="tt" value="'+esc(t.title)+'" maxlength="200"><label>Опис</label><textarea id="td" rows="3" maxlength="1000">'+esc(t.description)+'</textarea>'+
+  '<label>Кому надсилати за замовчуванням</label><select id="tr"><option value="">Без вибору</option>'+R.map(r=>'<option value="'+esc(r.email)+'"'+(t.recipient_email===r.email?' selected':'')+'>'+esc(r.full_name||r.email)+(r.position?' — '+esc(r.position):'')+'</option>').join('')+'</select>'+
+  '<label>Файл шаблону'+(t.file_path?' (вже завантажено; оберіть новий, щоб замінити)':'')+'</label><input id="tf" type="file" accept=".pdf,.doc,.docx,.odt,.xls,.xlsx"><p><button class="btn" id="tsv" type="button">Зберегти</button> '+(t.id?'<button class="btn l dk" id="tdl" type="button">Видалити</button>':'')+'</p>');
+  $('#tsv',m).onclick=async()=>{const title=$('#tt',m).value.trim();if(!title){toast('Вкажіть назву.',true);return}
+    try{let path=t.file_path||null;const f=$('#tf',m).files[0];
+      if(f){if(!FILE_OK.includes(ext(f.name))||f.size>10*1048576)throw new Error('Файл має бути PDF, Word чи Excel до 10 МБ.');
+        const np=uuid()+'.'+ext(f.name);const up=await sb.storage.from('templates').upload(np,f);if(up.error)throw up.error;if(path)await sb.storage.from('templates').remove([path]);path=np}
+      const row={title,description:$('#td',m).value.trim(),recipient_email:$('#tr',m).value||null,file_path:path};
+      const r=t.id?await sb.from('templates').update(row).eq('id',t.id):await sb.from('templates').insert(row);if(r.error)throw r.error;toast('Збережено.');m.close();route()}catch(x){fail(x)}};
+  const del=$('#tdl',m);if(del)del.onclick=async()=>{if(!confirm('Видалити шаблон?'))return;if(t.file_path)await sb.storage.from('templates').remove([t.file_path]);const r=await sb.from('templates').delete().eq('id',t.id);if(r.error)fail(r.error);else{m.close();route()}}}
+
+/* ============ НОВИНИ ТА КЕЙСИ ============ */
+VIEWS.news=async v=>{
+  const {data,error}=await sb.from('news').select('*').order('published_on',{ascending:false});if(error)throw error;
+  v.innerHTML='<div class="pcard"><div class="hrow"><h2>Новини та кейси</h2><button class="btn sm" id="nn1" type="button">Додати запис</button></div>'+(data.length?'<div class="tbl">'+data.map(n=>'<button class="row btnrow" data-id="'+n.id+'" type="button"><div><b>'+esc(n.title)+'</b><span>'+(n.kind==='case'?'Кейс':'Новина')+' · '+esc(fday(n.published_on))+'</span></div><span class="stt '+(n.published?'s-accepted':'s-viewed')+'">'+(n.published?'Опубліковано':'Чернетка')+'</span></button>').join('')+'</div>':'<p class="mut">Записів ще немає.</p>')+'</div>';
+  $('#nn1',v).onclick=()=>newsForm(null);$$('[data-id]',v).forEach(b=>b.onclick=()=>newsForm(data.find(x=>x.id===b.dataset.id)))};
+function newsForm(n){
+  n=n||{kind:'news',title:'',body:'',link_url:'',image_url:'',published_on:new Date().toISOString().slice(0,10),published:true};
+  const m=modal(n.id?'Редагувати запис':'Новий запис','<div class="two"><div><label>Тип</label><select id="nk"><option value="news"'+(n.kind==='news'?' selected':'')+'>Новина</option><option value="case"'+(n.kind==='case'?' selected':'')+'>Кейс (розділ «Діяльність»)</option></select></div><div><label>Дата</label><input id="nd1" type="date" value="'+esc(n.published_on)+'"></div></div>'+
+  '<label>Заголовок</label><input id="nt1" value="'+esc(n.title)+'" maxlength="300"><label>Короткий текст (до 5000 символів)</label><textarea id="nb" rows="5" maxlength="5000">'+esc(n.body)+'</textarea>'+
+  '<label>Посилання «Читати більше» (необов’язково)</label><input id="nl" type="url" placeholder="https://" value="'+esc(n.link_url||'')+'">'+
+  '<label>Фото (JPG, PNG, WebP до 5 МБ)</label>'+(n.image_url?'<p><img class="pv" src="'+esc(n.image_url)+'" alt=""> <label class="ck"><input id="nrm" type="checkbox"> прибрати фото</label></p>':'')+'<input id="ni" type="file" accept=".jpg,.jpeg,.png,.webp">'+
+  '<label class="ck"><input id="np1" type="checkbox"'+(n.published?' checked':'')+'> Опубліковано на сайті</label><p><button class="btn" id="nsv" type="button">Зберегти</button> '+(n.id?'<button class="btn l dk" id="ndl2" type="button">Видалити</button>':'')+'</p>',true);
+  m.noBackdrop=true;
+  $('#nsv',m).onclick=async()=>{const title=$('#nt1',m).value.trim();if(!title){toast('Вкажіть заголовок.',true);return}
+    try{let img=n.image_url||null;if($('#nrm',m)&&$('#nrm',m).checked)img=null;const f=$('#ni',m).files[0];
+      if(f){if(!['jpg','jpeg','png','webp'].includes(ext(f.name))||f.size>5*1048576)throw new Error('Фото має бути JPG, PNG або WebP до 5 МБ.');
+        const p='news/'+uuid()+'.'+ext(f.name);const up=await sb.storage.from('media').upload(p,f,{contentType:f.type});if(up.error)throw up.error;img=sb.storage.from('media').getPublicUrl(p).data.publicUrl}
+      const row={kind:$('#nk',m).value,title,body:$('#nb',m).value.trim(),link_url:$('#nl',m).value.trim()||null,image_url:img,published_on:$('#nd1',m).value||new Date().toISOString().slice(0,10),published:$('#np1',m).checked,updated_at:new Date().toISOString()};
+      if(!n.id)row.created_by=EMAIL;
+      const r=n.id?await sb.from('news').update(row).eq('id',n.id):await sb.from('news').insert(row);if(r.error)throw r.error;toast('Збережено.');m.close();route()}catch(x){fail(x)}};
+  const del=$('#ndl2',m);if(del)del.onclick=async()=>{if(!confirm('Видалити запис назавжди?'))return;const r=await sb.from('news').delete().eq('id',n.id);if(r.error)fail(r.error);else{m.close();route()}}}
+
+/* ============ САЙТ ============ */
+VIEWS.site=async v=>{
+  const {data,error}=await sb.from('site_history').select('*').order('changed_at',{ascending:false}).limit(40);if(error)throw error;
+  v.innerHTML='<div class="pcard"><h2>Редагування сайту</h2><p>Відкрийте сайт у режимі редагування: клацніть на будь-який текст і змініть його прямо на сторінці. Зміни застосовуються після натискання «Зберегти зміни». Якщо натиснути «Скасувати зміни» або закрити сторінку без збереження, усе повернеться як було.</p><p><a class="btn" href="index.html?edit=1">Відкрити сайт для редагування</a></p><p class="mut">Режим редагування змінює тексти (заголовки, абзаци, списки). Фото, кнопки, меню та структура сторінок змінюються окремо. Новини й кейси редагуються у вкладці «Новини та кейси».</p></div>'+
+  '<div class="pcard"><h3>Останні зміни</h3>'+(data.length?'<div class="tbl">'+data.map(h=>'<div class="row"><div><b>'+esc(fd(h.changed_at))+' · '+esc(h.changed_by||'')+'</b><span>Було: '+esc(h.old_value==null?'—':h.old_value)+'</span><span>Стало: '+esc(h.new_value==null?'(повернено початковий текст)':h.new_value)+'</span></div><button class="btn sm l dk" data-h="'+h.id+'" type="button">Відновити «було»</button></div>').join('')+'</div>':'<p class="mut">Змін ще не було.</p>')+'</div>';
+  $$('[data-h]',v).forEach(b=>b.onclick=async()=>{const h=data.find(x=>String(x.id)===b.dataset.h);if(!confirm('Відновити попередній текст?'))return;
+    const r=h.old_value==null?await sb.from('site_content').delete().eq('key',h.key):await sb.from('site_content').upsert({key:h.key,value:h.old_value});if(r.error)fail(r.error);else{toast('Відновлено.');route()}})};
+
+/* ============ УЧАСНИКИ ТА ДОСТУПИ ============ */
+VIEWS.users=async v=>{
+  const {data,error}=await sb.from('members').select('*').order('level',{ascending:false}).order('full_name');if(error)throw error;
+  const pre=Object.keys(PRESETS).map(k=>'<option value="'+k+'">'+PRESETS[k].label+'</option>').join('');
+  v.innerHTML='<div class="pcard"><h2>Додати учасника</h2><p class="mut">Вхід можливий лише за адресою, внесеною сюди. Права можна змінити в будь-який час.</p><form id="uf" class="two3"><div><label>Електронна пошта</label><input id="ue" type="email" required></div><div><label>Прізвище, ім’я, по батькові</label><input id="un"></div><div><label>Посада</label><input id="up"></div><div><label>Рівень доступу</label><select id="upr">'+pre+'</select></div><div class="fl"><button class="btn" type="submit">Додати</button></div></form></div>'+
+  '<div class="pcard"><h2>Учасники ('+data.length+')</h2>'+data.map(u=>'<div class="urow" data-e="'+esc(u.email)+'"><div class="uh"><b>'+esc(u.email)+'</b><span>Останній вхід: '+esc(fd(u.last_login))+'</span></div><div class="two3"><div><label>ПІБ</label><input class="f-n" value="'+esc(u.full_name)+'"></div><div><label>Посада</label><input class="f-p" value="'+esc(u.position)+'"></div><div><label>Рівень</label><select class="f-l"><option value="member"'+(u.level==='member'?' selected':'')+'>Член Спілки</option><option value="body"'+(u.level==='body'?' selected':'')+'>Орган Спілки (керівний чи контрольний)</option></select></div></div>'+
+  '<div class="perm">'+Object.keys(PERMS).map(p=>'<label class="ck"><input type="checkbox" class="f-pm" value="'+p+'"'+(u.perms.includes(p)?' checked':'')+'> '+PERMS[p]+'</label>').join('')+'<label class="ck"><input type="checkbox" class="f-a"'+(u.active?' checked':'')+'> Доступ увімкнено</label></div>'+
+  '<div class="ub"><select class="f-ps"><option value="">Застосувати шаблон прав…</option>'+pre+'</select><button class="btn sm sv" type="button">Зберегти</button><button class="btn sm l dk dl" type="button">Видалити</button></div></div>').join('')+'</div>';
+  $('#uf',v).onsubmit=async e=>{e.preventDefault();const p=PRESETS[$('#upr').value];
+    const r=await sb.from('members').insert({email:$('#ue').value.trim().toLowerCase(),full_name:$('#un').value.trim(),position:$('#up').value.trim(),level:p.level,perms:p.perms});if(r.error)fail(r.error);else{toast('Учасника додано.');route()}};
+  $$('.urow',v).forEach(row=>{const em=row.dataset.e;
+    $('.f-ps',row).onchange=e=>{const p=PRESETS[e.target.value];if(!p)return;$('.f-l',row).value=p.level;$$('.f-pm',row).forEach(c=>c.checked=p.perms.includes(c.value));e.target.value=''};
+    $('.sv',row).onclick=async()=>{const r=await sb.from('members').update({full_name:$('.f-n',row).value.trim(),position:$('.f-p',row).value.trim(),level:$('.f-l',row).value,perms:$$('.f-pm',row).filter(c=>c.checked).map(c=>c.value),active:$('.f-a',row).checked}).eq('email',em);if(r.error)fail(r.error);else toast('Збережено.')};
+    $('.dl',row).onclick=async()=>{if(!confirm('Видалити '+em+' зі списку? Доступ буде втрачено.'))return;const r=await sb.from('members').delete().eq('email',em);if(r.error)fail(r.error);else{toast('Видалено.');route()}}})};
+
+sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_OUT'&&!ME)loginView()});
+boot().catch(e=>{console.error(e);loginView()});
+})();

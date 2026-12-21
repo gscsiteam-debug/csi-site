@@ -8,12 +8,16 @@ a.appendChild(bd);return a}
 function csiEmpty(title,text){const e=document.createElement('div');e.className='ne';const i=document.createElement('img');i.src='assets/logo-short-black.png';i.alt='';const d=document.createElement('div');const h=document.createElement('h3');h.textContent=title;const p=document.createElement('p');p.textContent=text;d.appendChild(h);d.appendChild(p);e.appendChild(i);e.appendChild(d);return e}
 function csiFill(box,list,limit,et,ep){if(!box)return 0;const l=(list||[]).slice().sort((x,y)=>String(y.date||'').localeCompare(String(x.date||''))).slice(0,limit||999);
 if(!l.length){box.appendChild(csiEmpty(et,ep));return 0}l.forEach(x=>box.appendChild(csiCard(x)));return l.length}
-(function(){const n=csiFill(document.getElementById('nt'),window.CSI_NEWS,8,'Новини з’являться тут найближчим часом','Стежте за оновленнями: ми розповідатимемо про події, проєкти та результати роботи Спілки.');
-const ar=document.getElementById('nav-ar');if(ar&&n<2)ar.style.visibility='hidden';
-const t=document.getElementById('nt');const step=()=>(t.querySelector('.nc')||{offsetWidth:300}).offsetWidth+22;
-const pb=document.getElementById('np'),nb=document.getElementById('nn');if(pb)pb.onclick=()=>t.scrollBy({left:-step(),behavior:'smooth'});if(nb)nb.onclick=()=>t.scrollBy({left:step(),behavior:'smooth'});
-csiFill(document.getElementById('na'),window.CSI_NEWS,0,'Поки що новин немає','Тут з’являтимуться новини та події Спілки.');
-csiFill(document.getElementById('cs'),window.CSI_CASES,0,'Кейси з’являться тут найближчим часом','Ми готуємо матеріали про діяльність Спілки.')})();
+window.csiRenderAll=function(news,cases){
+['nt','na','cs'].forEach(id=>{const e=document.getElementById(id);if(e)e.textContent=''});
+const n=csiFill(document.getElementById('nt'),news,8,'Новини з’являться тут найближчим часом','Стежте за оновленнями: ми розповідатимемо про події, проєкти та результати роботи Спілки.');
+const ar=document.getElementById('nav-ar');if(ar)ar.style.visibility=n<2?'hidden':'visible';
+csiFill(document.getElementById('na'),news,0,'Поки що новин немає','Тут з’являтимуться новини та події Спілки.');
+csiFill(document.getElementById('cs'),cases,0,'Кейси з’являться тут найближчим часом','Ми готуємо матеріали про діяльність Спілки.')};
+(function(){const t=document.getElementById('nt');if(!t)return;const step=()=>(t.querySelector('.nc')||{offsetWidth:300}).offsetWidth+22;
+const pb=document.getElementById('np'),nb=document.getElementById('nn');if(pb)pb.onclick=()=>t.scrollBy({left:-step(),behavior:'smooth'});if(nb)nb.onclick=()=>t.scrollBy({left:step(),behavior:'smooth'})})();
+/* без бази даних – показуємо дані з data.js; з базою цим займається cms.js */
+if(!(window.CSI&&window.CSI.SUPABASE_URL&&window.CSI.SUPABASE_ANON_KEY))csiRenderAll(window.CSI_NEWS,window.CSI_CASES);
 const io='IntersectionObserver'in window?new IntersectionObserver(e=>e.forEach(x=>{if(x.isIntersecting){x.target.classList.add('in');io.unobserve(x.target)}}),{threshold:.1}):null;
 document.querySelectorAll('.rv').forEach(el=>io?io.observe(el):el.classList.add('in'));
 const f=document.getElementById('f');
