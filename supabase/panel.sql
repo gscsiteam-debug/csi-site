@@ -197,6 +197,7 @@ create policy subfile_read on storage.objects for select to authenticated using 
     (storage.foldername(name))[1]=auth.uid()::text
     or exists(select 1 from public.submissions s where s.file_path=storage.objects.name and s.to_email=jwt_email() and has_perm('inbox'))));
 
--- ============ 7. ПЕРШИЙ АДМІНІСТРАТОР (виконайте один раз, підставивши e-mail Голови) ============
--- insert into public.members(email, full_name, position, level, perms)
--- values ('golova@example.com', 'Едуард Зубченко', 'Голова Спілки', 'body', array['site','news','docs','users','inbox']);
+-- ============ 7. ПЕРШИЙ АДМІНІСТРАТОР (Голова Спілки) ============
+insert into public.members(email, full_name, position, level, perms)
+values ('e4885734@gmail.com', 'Зубченко Едуард Вікторович', 'Голова Спілки', 'body', array['site','news','docs','users','inbox'])
+on conflict (email) do update set level='body', perms=array['site','news','docs','users','inbox'], active=true;
