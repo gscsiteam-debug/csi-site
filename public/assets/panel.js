@@ -1,4 +1,4 @@
-/* Панель для членів Спілки (ГС «ЦСІ»). Працює на Supabase: вхід за кодом із листа, права доступу задає таблиця members. */
+/* Панель для членів Спілки (ГС «ЦСІ»). Працює на Supabase: вхід за поштою та паролем, права доступу задає таблиця members. */
 (function(){
 'use strict';
 const C=window.CSI||{};
@@ -28,19 +28,26 @@ sb=window.supabase.createClient(C.SUPABASE_URL,C.SUPABASE_ANON_KEY,{auth:{persis
 
 /* ============ вхід ============ */
 function loginView(){
-  app.innerHTML='<div class="pcard lg"><h2>Вхід для членів Спілки</h2><p>Введіть електронну адресу, яку внесено до списку членів Спілки. Ми надішлемо на неї одноразовий код.</p>'+
-  '<form id="f1"><label for="em">Електронна пошта</label><input id="em" type="email" required autocomplete="email"><p><button class="btn" type="submit">Отримати код</button></p></form>'+
-  '<form id="f2" hidden><p class="ok" id="sent"></p><label for="cd">Код із листа</label><input id="cd" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required><p><button class="btn" type="submit">Увійти</button> <button class="btn l dk" type="button" id="back">Змінити адресу</button></p></form><p id="lmsg" class="err" role="status"></p></div>';
-  let em='';
-  $('#f1').onsubmit=async e=>{e.preventDefault();em=$('#em').value.trim().toLowerCase();const m=$('#lmsg');m.textContent='';
-    try{const {data,error:ce}=await sb.rpc('can_login',{e:em});if(ce)throw ce;
-      if(data===true){const {error}=await sb.auth.signInWithOtp({email:em,options:{shouldCreateUser:true}});if(error)throw error}
-      $('#f1').hidden=true;$('#f2').hidden=false;$('#sent').textContent='Якщо адресу '+em+' внесено до списку членів Спілки, ми надіслали на неї код. Лист може прийти протягом кількох хвилин.';$('#cd').focus()
-    }catch(x){console.error(x);m.textContent='Не вдалося надіслати код. Спробуйте за кілька хвилин.'}};
-  $('#back').onclick=()=>{$('#f2').hidden=true;$('#f1').hidden=false;$('#lmsg').textContent=''};
-  $('#f2').onsubmit=async e=>{e.preventDefault();const m=$('#lmsg');m.textContent='';
-    const {error}=await sb.auth.verifyOtp({email:em,token:$('#cd').value.trim(),type:'email'});
-    if(error){m.textContent='Невірний або прострочений код.';return}boot()}}
+  app.innerHTML='<div class="pcard lg"><h2 id="lt">Вхід для членів Спілки</h2><form id="f1">'+
+  '<div id="rn" hidden><label for="nm">Прізвище, ім’я, по батькові</label><input id="nm" autocomplete="name"></div>'+
+  '<label for="em">Електронна пошта</label><input id="em" type="email" required autocomplete="username">'+
+  '<label for="pw">Пароль</label><input id="pw" type="password" required autocomplete="current-password">'+
+  '<div id="r2" hidden><label for="pw2">Повторіть пароль</label><input id="pw2" type="password" autocomplete="new-password"></div>'+
+  '<p><button class="btn" type="submit" id="go">Увійти</button> <button class="btn l dk" type="button" id="sw">Реєстрація</button></p></form>'+
+  '<p class="mut">Забули пароль? Зверніться до адміністратора.</p><p id="lmsg" class="err" role="status"></p></div>';
+  let reg=false;
+  $('#sw').onclick=()=>{reg=!reg;$('#rn').hidden=$('#r2').hidden=!reg;$('#nm').required=$('#pw2').required=reg;
+    $('#pw').minLength=reg?8:0;$('#pw').autocomplete=reg?'new-password':'current-password';$('#lmsg').textContent='';
+    $('#lt').textContent=reg?'Реєстрація':'Вхід для членів Спілки';$('#go').textContent=reg?'Зареєструватися':'Увійти';$('#sw').textContent=reg?'Вже маю пароль':'Реєстрація'};
+  $('#f1').onsubmit=async e=>{e.preventDefault();const m=$('#lmsg'),email=$('#em').value.trim().toLowerCase(),password=$('#pw').value;m.textContent='';
+    if(reg&&password!==$('#pw2').value){m.textContent='Паролі не збігаються.';return}
+    $('#go').disabled=true;
+    try{const {data,error}=reg?await sb.auth.signUp({email,password,options:{data:{full_name:$('#nm').value.trim()}}}):await sb.auth.signInWithPassword({email,password});
+      if(error)throw error;
+      if(!data.session){m.textContent='Вхід ще не ввімкнено. Зверніться до адміністратора.';return}
+      await boot()
+    }catch(x){console.error(x);m.textContent=!reg?'Невірна пошта або пароль.':/already registered/i.test(x.message)?'Ця адреса вже зареєстрована.':'Не вдалося зареєструватися: '+x.message}
+    finally{const b=$('#go');if(b)b.disabled=false}}}
 
 async function boot(){
   const {data:{session}}=await sb.auth.getSession();
@@ -48,7 +55,7 @@ async function boot(){
   UID=session.user.id;EMAIL=(session.user.email||'').toLowerCase();
   const {data,error}=await sb.from('members').select('*').eq('email',EMAIL).maybeSingle();
   if(error||!data||!data.active){
-    app.innerHTML='<div class="pcard lg"><h2>Доступ не надано</h2><p>Адреса '+esc(EMAIL)+' не внесена до списку членів Спілки або доступ вимкнено. Зверніться до Голови Спілки.</p><p><button class="btn" id="so">Вийти</button></p></div>';
+    app.innerHTML='<div class="pcard lg"><h2>Доступ ще не відкрито</h2><p>Адреса '+esc(EMAIL)+' очікує на підтвердження або доступ вимкнено. Зверніться до Голови Спілки.</p><p><button class="btn" id="so">Вийти</button></p></div>';
     $('#so').onclick=async()=>{await sb.auth.signOut();loginView()};return}
   ME=data;sb.rpc('touch_login').then(()=>{},()=>{});
   if(new URLSearchParams(location.search).get('next')==='edit'&&ME.perms.includes('site')){location.replace('index.html?edit=1');return}
@@ -218,15 +225,16 @@ VIEWS.site=async v=>{
 VIEWS.users=async v=>{
   const {data,error}=await sb.from('members').select('*').order('level',{ascending:false}).order('full_name');if(error)throw error;
   const pre=Object.keys(PRESETS).map(k=>'<option value="'+k+'">'+PRESETS[k].label+'</option>').join('');
-  v.innerHTML='<div class="pcard"><h2>Додати учасника</h2><p class="mut">Вхід можливий лише за адресою, внесеною сюди. Права можна змінити в будь-який час.</p><form id="uf" class="two3"><div><label>Електронна пошта</label><input id="ue" type="email" required></div><div><label>Прізвище, ім’я, по батькові</label><input id="un"></div><div><label>Посада</label><input id="up"></div><div><label>Рівень доступу</label><select id="upr">'+pre+'</select></div><div class="fl"><button class="btn" type="submit">Додати</button></div></form></div>'+
-  '<div class="pcard"><h2>Учасники ('+data.length+')</h2>'+data.map(u=>'<div class="urow" data-e="'+esc(u.email)+'"><div class="uh"><b>'+esc(u.email)+'</b><span>Останній вхід: '+esc(fd(u.last_login))+'</span></div><div class="two3"><div><label>ПІБ</label><input class="f-n" value="'+esc(u.full_name)+'"></div><div><label>Посада</label><input class="f-p" value="'+esc(u.position)+'"></div><div><label>Рівень</label><select class="f-l"><option value="member"'+(u.level==='member'?' selected':'')+'>Член Спілки</option><option value="body"'+(u.level==='body'?' selected':'')+'>Орган Спілки (керівний чи контрольний)</option></select></div></div>'+
+  v.innerHTML='<div class="pcard"><h2>Додати учасника</h2><p class="mut">Нові реєстрації з’являються у списку з вимкненим доступом: перевірте людину, позначте «Доступ увімкнено» та натисніть «Зберегти». Права можна змінити в будь-який час.</p><form id="uf" class="two3"><div><label>Електронна пошта</label><input id="ue" type="email" required></div><div><label>Прізвище, ім’я, по батькові</label><input id="un"></div><div><label>Посада</label><input id="up"></div><div><label>Рівень доступу</label><select id="upr">'+pre+'</select></div><div class="fl"><button class="btn" type="submit">Додати</button></div></form></div>'+
+  '<div class="pcard"><h2>Учасники ('+data.length+')</h2>'+data.map(u=>'<div class="urow" data-e="'+esc(u.email)+'"><div class="uh"><b>'+esc(u.email)+'</b><span>'+(!u.active&&!u.last_login?'Очікує підтвердження':'Останній вхід: '+esc(fd(u.last_login)))+'</span></div><div class="two3"><div><label>ПІБ</label><input class="f-n" value="'+esc(u.full_name)+'"></div><div><label>Посада</label><input class="f-p" value="'+esc(u.position)+'"></div><div><label>Рівень</label><select class="f-l"><option value="member"'+(u.level==='member'?' selected':'')+'>Член Спілки</option><option value="body"'+(u.level==='body'?' selected':'')+'>Орган Спілки (керівний чи контрольний)</option></select></div></div>'+
   '<div class="perm">'+Object.keys(PERMS).map(p=>'<label class="ck"><input type="checkbox" class="f-pm" value="'+p+'"'+(u.perms.includes(p)?' checked':'')+'> '+PERMS[p]+'</label>').join('')+'<label class="ck"><input type="checkbox" class="f-a"'+(u.active?' checked':'')+'> Доступ увімкнено</label></div>'+
-  '<div class="ub"><select class="f-ps"><option value="">Застосувати шаблон прав…</option>'+pre+'</select><button class="btn sm sv" type="button">Зберегти</button><button class="btn sm l dk dl" type="button">Видалити</button></div></div>').join('')+'</div>';
+  '<div class="ub"><select class="f-ps"><option value="">Застосувати шаблон прав…</option>'+pre+'</select><button class="btn sm sv" type="button">Зберегти</button><button class="btn sm l dk dl" type="button">Видалити</button></div><div class="ub"><input class="f-pw" type="password" placeholder="Новий пароль (від 8 символів)" autocomplete="new-password"><button class="btn sm l dk pwb" type="button">Змінити пароль</button></div></div>').join('')+'</div>';
   $('#uf',v).onsubmit=async e=>{e.preventDefault();const p=PRESETS[$('#upr').value];
     const r=await sb.from('members').insert({email:$('#ue').value.trim().toLowerCase(),full_name:$('#un').value.trim(),position:$('#up').value.trim(),level:p.level,perms:p.perms});if(r.error)fail(r.error);else{toast('Учасника додано.');route()}};
   $$('.urow',v).forEach(row=>{const em=row.dataset.e;
     $('.f-ps',row).onchange=e=>{const p=PRESETS[e.target.value];if(!p)return;$('.f-l',row).value=p.level;$$('.f-pm',row).forEach(c=>c.checked=p.perms.includes(c.value));e.target.value=''};
     $('.sv',row).onclick=async()=>{const r=await sb.from('members').update({full_name:$('.f-n',row).value.trim(),position:$('.f-p',row).value.trim(),level:$('.f-l',row).value,perms:$$('.f-pm',row).filter(c=>c.checked).map(c=>c.value),active:$('.f-a',row).checked}).eq('email',em);if(r.error)fail(r.error);else toast('Збережено.')};
+    $('.pwb',row).onclick=async()=>{const i=$('.f-pw',row);const r=await sb.rpc('admin_set_password',{target:em,new_password:i.value});if(r.error)fail(r.error);else{i.value='';toast('Пароль змінено.')}};
     $('.dl',row).onclick=async()=>{if(!confirm('Видалити '+em+' зі списку? Доступ буде втрачено.'))return;const r=await sb.from('members').delete().eq('email',em);if(r.error)fail(r.error);else{toast('Видалено.');route()}}})};
 
 sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_OUT'&&!ME)loginView()});
