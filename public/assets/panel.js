@@ -65,9 +65,9 @@ async function boot(){
 const has=p=>ME.perms.includes(p);
 let badge=0;
 async function shell(){
-  if(has('inbox')){const {count}=await sb.from('submissions').select('id',{count:'exact',head:true}).eq('to_email',EMAIL).eq('status','new');badge=count||0}
+  {const {count}=await sb.from('submissions').select('id',{count:'exact',head:true}).eq('to_email',EMAIL).eq('status','new');badge=count||0}
   const T=[['docs','Матеріали'],['apply','Заяви']];
-  if(has('inbox'))T.push(['inbox','Вхідні'+(badge?' <i class="bdg">'+badge+'</i>':'')]);
+  T.push(['inbox','Вхідні'+(badge?' <i class="bdg">'+badge+'</i>':'')],['out','Вихідні']);
   if(has('docs'))T.push(['mdocs','Керування матеріалами']);
   if(has('news'))T.push(['news','Новини та кейси']);
   if(has('site'))T.push(['site','Сайт']);
@@ -76,7 +76,7 @@ async function shell(){
   '<nav class="ptabs" id="tabs">'+T.map(t=>'<a href="#'+t[0]+'" data-t="'+t[0]+'">'+t[1]+'</a>').join('')+'</nav><div id="view"></div>';
   $('#so').onclick=async()=>{await sb.auth.signOut();location.hash='';ME=null;loginView()};
   window.onhashchange=route;route()}
-const VIEWS={};
+const VIEWS={};let VIEWS_OUT;VIEWS.out=v=>VIEWS_OUT(v);
 function route(){const t=(location.hash||'#docs').slice(1);const ok=$$('#tabs a').map(a=>a.dataset.t);const k=ok.includes(t)?t:'docs';
   $$('#tabs a').forEach(a=>a.classList.toggle('on',a.dataset.t===k));const v=$('#view');v.innerHTML='<p class="mut">Завантаження…</p>';VIEWS[k](v).catch(fail)}
 
@@ -117,29 +117,43 @@ async function openDoc(id,title){
 
 /* ============ ФОРМИ ДОКУМЕНТІВ ============ */
 const lib=(src)=>new Promise((ok,no)=>{if($('script[src="'+src+'"]'))return ok();const x=document.createElement('script');x.src=src;x.onload=ok;x.onerror=()=>{x.remove();no(new Error('Не вдалося завантажити бібліотеку'))};document.head.appendChild(x)});
-function printDoc(text){const d=document.createElement('div');d.id='printdoc';d.textContent=text;document.body.appendChild(d);document.body.classList.add('printing');
+const BL=/_{3,}|☐|\[[^\]\n]+\]/g;
+const head=x=>(x.grif?'<div class="grif">'+esc(x.grif)+'</div>':'')+(x.reg_no?'<div>№ '+esc(x.reg_no)+' від '+esc(fday(x.created_at))+'</div>':'');
+function printDoc(x){const d=document.createElement('div');d.id='printdoc';d.innerHTML=head(x)+esc(x.body);document.body.appendChild(d);document.body.classList.add('printing');
   window.addEventListener('afterprint',()=>{d.remove();document.body.classList.remove('printing')},{once:true});window.print()}
 function fillForm(t,R){
-  let n=0;const html=esc(t.body).replace(/_{3,}|☐/g,x=>x==='☐'?'<input type="checkbox" class="bx" data-i="'+(n++)+'">':'<textarea class="ln" rows="1" data-i="'+(n++)+'" aria-label="Поле '+n+'"></textarea>');
-  const role=t.to_role==='secretary'?'Генеральний секретар':'Голова Спілки';const def=R.find(r=>(r.position||'').includes(role));
-  const m=modal(t.title,'<p class="mut">Заповніть потрібні рядки. Решта залишиться порожньою.</p><div class="paper">'+html+'</div>'+
-    (/порушення|насильства/i.test(t.title)?'<p class="note">Якщо повідомлення стосується самого одержувача, не надсилайте його йому: зверніться до Загальних зборів.</p>':'')+
-    '<label for="fr">Кому</label><select id="fr"><option value="">Оберіть одержувача</option>'+R.map(r=>'<option value="'+esc(r.email)+'"'+(def&&def.email===r.email?' selected':'')+'>'+esc(r.full_name||r.email)+(r.position?' — '+esc(r.position):'')+'</option>').join('')+'</select><p><button class="btn" id="fs" type="button">Сформувати й надіслати</button></p>',true);
-  m.noBackdrop=true;
-  $$('textarea.ln',m).forEach(a=>a.oninput=()=>{a.style.height='auto';a.style.height=a.scrollHeight+'px'});
+  const parts=t.body.split(BL),blanks=t.body.match(BL)||[];
+  const inputs=blanks.map((x,i)=>{const before=parts[i].split('\n').pop().trim(),after=parts[i+1].split('\n')[0].trim();
+    const label=x[0]==='['?x.slice(1,-1):x==='☐'?(after.split(/[;.]/)[0]||before):(before.slice(-60)||parts[i].trim().split('\n').pop().slice(-60)||'Поле '+(i+1));
+    return x==='☐'?'<label class="ck"><input type="checkbox" data-i="'+i+'"> '+esc(label)+'</label>':'<label>'+esc(label)+'<input data-i="'+i+'"></label>'}).join('');
+  const role=t.to_role==='secretary'?'Генеральний секретар':'Голова Спілки';const def=t.to_role!=='body'&&R.find(r=>(r.position||'').startsWith(role));
+  const official=!!ME.position&&/Голова Спілки|Генеральний секретар|аудитор|Уповноважен/i.test(ME.position);
+  const m=modal(t.title,'<div class="cons"><div>'+inputs+(official?'<label>Гриф<select id="gr"><option value="">Без грифа</option><option>Конфіденційно</option></select></label>':'')+
+    '<label>Кому<select id="fr"><option value="">Оберіть одержувача</option>'+R.map(r=>'<option value="'+esc(r.email)+'"'+(def&&def.email===r.email?' selected':'')+'>'+esc(r.full_name||r.email)+(r.position?' — '+esc(r.position):'')+'</option>').join('')+'</select></label>'+
+    (/порушення|насильства|PSEA/i.test(t.title)?'<p class="note">Якщо повідомлення стосується самого одержувача, оберіть іншого або зверніться до Загальних зборів.</p>':'')+
+    '<p><button class="btn" id="fs" type="button">Відправити</button></p></div><div class="paper" id="pv"></div></div>',true);
+  m.noBackdrop=true;$('.mbx',m).classList.add('xl');
+  const F=$$('[data-i]',m),val=i=>blanks[i]==='☐'?(F[i].checked?'☒':'☐'):(F[i].value.trim()||(blanks[i][0]==='['?blanks[i]:'__________'));
+  const build=mark=>parts.map((p,i)=>(mark?esc(p):p)+(i<blanks.length?(mark?'<u>'+esc(val(i))+'</u>':val(i)):'')).join('');
+  const draw=()=>{const g=$('#gr',m);$('#pv',m).innerHTML=(g&&g.value?'<div class="grif">'+esc(g.value)+'</div>':'')+build(true)};
+  $('.cons',m).oninput=$('.cons',m).onchange=draw;draw();
   $('#fs',m).onclick=async()=>{const to=$('#fr',m).value;if(!to){toast('Оберіть одержувача.',true);return}
-    const f=$$('.paper [data-i]',m);if(!f.some(x=>x.type==='checkbox'?x.checked:x.value.trim())){toast('Заповніть документ.',true);return}
-    let i=0;const body=t.body.replace(/_{3,}|☐/g,x=>{const el=f[i++];return x==='☐'?(el.checked?'☒':'☐'):(el.value.trim()||x)});
-    $('#fs',m).disabled=true;const r=await sb.from('submissions').insert({from_email:EMAIL,from_name:ME.full_name||'',to_email:to,template_id:t.id,title:t.title.slice(0,300),body});
+    if(!F.some(x=>x.type==='checkbox'?x.checked:x.value.trim())){toast('Заповніть документ.',true);return}
+    $('#fs',m).disabled=true;const g=$('#gr',m);
+    const r=await sb.from('submissions').insert({from_email:EMAIL,from_name:ME.full_name||'',to_email:to,template_id:t.id,title:t.title.slice(0,300),body:build(false),grif:g?g.value:''});
     if(r.error){$('#fs',m).disabled=false;fail(r.error)}else{m.close();toast('Документ надіслано.');route()}}}
-function viewSub(s){const m=modal(s.title,'<div class="paper">'+esc(s.body)+'</div><p><button class="btn sm" type="button" id="pr">Друк / PDF</button></p>',true);$('#pr',m).onclick=()=>printDoc(s.body)}
-async function uploadDoc(file,meta){
+function viewSub(s){const m=modal(s.title,'<div class="paper">'+head(s)+esc(s.body)+'</div><p><button class="btn sm" type="button" id="pr">Друк / PDF</button></p>',true);$('#pr',m).onclick=()=>printDoc(s)}
+VIEWS_OUT=async v=>{const {data,error}=await sb.from('submissions').select('*').eq('from_email',EMAIL).order('created_at',{ascending:false});if(error)throw error;
+  v.innerHTML='<div class="pcard"><h2>Вихідні</h2>'+(data.length?'<div class="dl2">'+data.map((x,i)=>'<button type="button" class="dli" data-n="'+i+'"><b>№ '+esc(x.reg_no||'—')+' · '+esc(x.title)+'</b><span>Кому: '+esc(x.to_email)+' · '+esc(fd(x.created_at))+' · '+STAT[x.status]+(x.grif?' · '+esc(x.grif):'')+(x.reply?' · Відповідь: '+esc(x.reply):'')+'</span></button>').join('')+'</div>':'<p class="mut">Поки що порожньо.</p>')+'</div>';
+  $$('[data-n]',v).forEach(b=>b.onclick=()=>{const x=data[b.dataset.n];if(x.body)viewSub(x);else if(x.file_path)sign('submissions',x.file_path,x.file_name).catch(fail)})};
+async function uploadDoc(file,grif,meta){
   let html='';
   if(ext(file.name)==='docx'){await lib('https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js');html=(await mammoth.convertToHtml({arrayBuffer:await file.arrayBuffer()})).value}
   else{const base='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';await lib(base+'pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc=base+'pdf.worker.min.js';
     const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer(),isEvalSupported:false}).promise;
     for(let i=1;i<=pdf.numPages;i++){toast('Сторінка '+i+' з '+pdf.numPages);const pg=await pdf.getPage(i),vp=pg.getViewport({scale:1000/pg.getViewport({scale:1}).width}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
       await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;html+='<img alt="Сторінка '+i+'" src="'+c.toDataURL('image/jpeg',.7)+'">'}}
+  if(grif){html='<p class="grif">'+grif+'</p>'+html;meta.title+=' · '+grif}
   const r=await sb.from('documents').insert({...meta,body_html:html,updated_by:EMAIL});if(r.error)throw r.error}
 
 /* ============ ЗАЯВИ (для всіх членів) ============ */
@@ -169,6 +183,7 @@ VIEWS.apply=async v=>{
 /* ============ ВХІДНІ ============ */
 VIEWS.inbox=async v=>{
   const {data,error}=await sb.from('submissions').select('*').eq('to_email',EMAIL).order('created_at',{ascending:false});if(error)throw error;
+  data.forEach(x=>{if(x.reg_no)x.title='№ '+x.reg_no+' · '+x.title+(x.grif?' · '+x.grif:'')});
   v.innerHTML='<div class="pcard"><h2>Вхідні документи</h2>'+(data.length?'<div class="tbl">'+data.map(s=>'<button class="row btnrow" data-id="'+s.id+'" type="button"><div><b>'+esc(s.title)+'</b><span>Від: '+esc(s.from_name||s.from_email)+' · '+esc(fd(s.created_at))+'</span></div><span class="stt s-'+s.status+'">'+esc(STAT[s.status])+'</span></button>').join('')+'</div>':'<p class="mut">Вхідних документів поки що немає.</p>')+'</div>';
   $$('.btnrow',v).forEach(b=>b.onclick=()=>{const s=data.find(x=>x.id===b.dataset.id);openSub(s)})};
 function openSub(s){
@@ -254,8 +269,8 @@ VIEWS.site=async v=>{
 /* ============ УЧАСНИКИ ТА ДОСТУПИ ============ */
 const mdocs0=VIEWS.mdocs;
 VIEWS.mdocs=async v=>{await mdocs0(v);const c=document.createElement('div');c.className='pcard';
-  c.innerHTML='<h2>Завантажити документи (PDF або DOCX)</h2><label>Розділ</label><input class="uc" value="Положення"><label>Хто бачить</label><select class="ua"><option value="members">Усі члени</option><option value="body">Лише органи Спілки</option></select><label>Файли (можна кілька)</label><input type="file" class="uf" accept=".pdf,.docx" multiple><p><button class="btn" type="button">Завантажити</button></p>';
-  v.prepend(c);const b=$('button',c);b.onclick=async()=>{b.disabled=true;try{for(const f of $('.uf',c).files)await uploadDoc(f,{title:f.name.replace(/\.\w+$/,'').replace(/_+/g,' '),category:$('.uc',c).value.trim()||'Положення',audience:$('.ua',c).value});toast('Завантажено.');route()}catch(x){fail(x);b.disabled=false}}};
+  c.innerHTML='<h2>Завантажити документи (PDF або DOCX)</h2><label>Розділ</label><input class="uc" value="Положення"><label>Хто бачить</label><select class="ua"><option value="members">Усі члени</option><option value="body">Лише органи Спілки</option></select><label>Гриф</label><select class="ug"><option value="">Без грифа</option><option>Конфіденційно</option></select><label>Файли (можна кілька)</label><input type="file" class="uf" accept=".pdf,.docx" multiple><p><button class="btn" type="button">Завантажити</button></p>';
+  v.prepend(c);const b=$('button',c);b.onclick=async()=>{b.disabled=true;try{for(const f of $('.uf',c).files)await uploadDoc(f,$('.ug',c).value,{title:f.name.replace(/\.\w+$/,'').replace(/_+/g,' '),category:$('.uc',c).value.trim()||'Положення',audience:$('.ua',c).value});toast('Завантажено.');route()}catch(x){fail(x);b.disabled=false}}};
 
 VIEWS.users=async v=>{
   const {data,error}=await sb.from('members').select('*').order('level',{ascending:false}).order('full_name');if(error)throw error;

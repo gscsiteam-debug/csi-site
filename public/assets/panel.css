@@ -50,3 +50,9 @@ body.cms-on{padding-bottom:110px}.cms-ed{outline:2px dashed rgba(135,0,255,.45);
 .pbody img{display:block;max-width:100%;height:auto;margin:0 auto 12px;pointer-events:none}
 #printdoc{display:none}
 @media print{body.printing>*{display:none!important}body.printing>#printdoc{display:block!important;white-space:pre-wrap;font:12pt/1.5 "Times New Roman",serif;color:#000}}
+.grif{text-align:right;font-weight:700}
+.mbx.xl{max-width:1150px;width:96vw}
+.cons{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:20px;align-items:start}
+.cons label{display:block}.cons input:not([type=checkbox]),.cons select{width:100%}
+.cons .paper{position:sticky;top:0;max-height:75vh;overflow:auto}
+@media(max-width:800px){.cons{grid-template-columns:1fr}.cons .paper{position:static}}
