@@ -6,6 +6,7 @@ const b=document.createElement('button');b.type='button';b.className='lang';b.te
 b.setAttribute('aria-label',en?'Перемкнути на українську':'Switch to English');
 b.onclick=()=>{try{localStorage.setItem('lang',en?'uk':'en')}catch(e){}location.reload()};
 const bar=document.querySelector('header .bar');if(bar)bar.insertBefore(b,bar.querySelector('.hb'));
+if(new URLSearchParams(location.search).get('edit')==='1'){b.remove();return}
 if(!en)return;
 const tr=s=>{const k=s.replace(/\s+/g,' ').trim();return D[k]?s.replace(s.trim(),()=>D[k]):s};
 const A=['placeholder','aria-label','alt'];

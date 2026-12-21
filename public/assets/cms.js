@@ -12,10 +12,10 @@ const els=editables();els.forEach(el=>{el.dataset.o=norm(el.textContent);el.data
 const fallback=()=>{if(window.csiRenderAll)csiRenderAll(window.CSI_NEWS,window.CSI_CASES)};
 if(!C.SUPABASE_URL||!C.SUPABASE_ANON_KEY){initEdit(Promise.resolve());return}
 const H={apikey:C.SUPABASE_ANON_KEY,Authorization:'Bearer '+C.SUPABASE_ANON_KEY};
-const get=p=>fetch(C.SUPABASE_URL+'/rest/v1/'+p,{headers:H}).then(r=>r.ok?r.json():Promise.reject(r.status));
+const get=p=>fetch(C.SUPABASE_URL+'/rest/v1/'+p,{headers:H,cache:'no-store'}).then(r=>r.ok?r.json():Promise.reject(r.status));
 
 const ready=get('site_content?select=key,value').then(rows=>{const m={};rows.forEach(r=>m[r.key]=r.value);
-  els.forEach(el=>{if(m[el.dataset.k]!==undefined&&norm(m[el.dataset.k]))el.textContent=m[el.dataset.k]});window.__cmsMap=m}).catch(()=>{});
+  els.forEach(el=>{if(m[el.dataset.k]!==undefined&&norm(m[el.dataset.k]))el.textContent=m[el.dataset.k]});window.__cmsMap=m}).catch(e=>{console.error('site_content',e);window.__cmsErr=e});
 get('news?select=*&published=eq.true&order=published_on.desc&limit=200').then(rows=>{
   csiRenderAll(rows.filter(r=>r.kind==='news').map(mapNews),rows.filter(r=>r.kind==='case').map(mapNews))}).catch(fallback);
 initEdit(ready);
@@ -24,12 +24,15 @@ initEdit(ready);
 function initEdit(ready){
 if(new URLSearchParams(location.search).get('edit')!=='1')return;
 const bar=document.createElement('div');bar.id='cmsbar';
-bar.innerHTML='<div class="cb-t"><b>Режим редагування</b><span id="cb-s">Клацніть на текст, щоб змінити його</span></div><div class="cb-b"><button type="button" id="cb-save" class="btn" disabled>Зберегти зміни</button><button type="button" id="cb-undo" class="btn l" disabled>Скасувати зміни</button><a class="btn l" id="cb-out" href="panel.html">До панелі</a></div>';
-document.body.appendChild(bar);document.body.classList.add('cms-on');
+bar.innerHTML='<div class="cb-t"><b>Режим редагування</b><span id="cb-s">Клацніть на текст, щоб змінити його</span></div><div class="cb-b"><button type="button" id="cb-save" class="btn" disabled>Зберегти зміни</button><button type="button" id="cb-undo" class="btn l" disabled>Скасувати зміни</button><a class="btn l" id="cb-out" href="panel.html#site">Повернутися в адмінпанель</a></div>';
+const st=document.createElement('style');st.textContent=
+'#cmsbar{position:fixed;left:12px;right:12px;bottom:12px;z-index:100;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;background:#2A0051;color:#fff;padding:14px 20px;border-radius:22px;box-shadow:0 10px 30px #0006}'+
+'#cmsbar .cb-t b{display:block}#cmsbar .cb-b{display:flex;flex-wrap:wrap;gap:10px}#cmsbar button:disabled{opacity:.5;cursor:default}body.cms-on{padding-bottom:150px}.cms-ed{outline:2px dashed #b36bff;outline-offset:3px;cursor:text}.cms-ed:focus{outline-style:solid}';
+document.head.appendChild(st);document.body.appendChild(bar);document.body.classList.add('cms-on');
 const S=bar.querySelector('#cb-s'),bs=bar.querySelector('#cb-save'),bu=bar.querySelector('#cb-undo');
 const list=editables();let base=new Map();
 list.forEach(el=>{if(!el.dataset.o){el.dataset.o=norm(el.textContent);el.dataset.k=hash(el.dataset.o)}});
-ready.then(()=>{list.forEach(el=>base.set(el,el.textContent));refresh()});
+ready.then(()=>{list.forEach(el=>base.set(el,el.textContent));refresh();if(window.__cmsErr)S.textContent='Увага: збережені тексти не читаються з бази (помилка '+window.__cmsErr+').'});
 const dirty=()=>list.filter(el=>base.has(el)&&el.textContent!==base.get(el));
 function refresh(){const n=dirty().length;bs.disabled=bu.disabled=!n;S.textContent=n?('Незбережених змін: '+n):'Клацніть на текст, щоб змінити його'}
 list.forEach(el=>{el.contentEditable='true';el.spellcheck=true;el.classList.add('cms-ed');
@@ -51,7 +54,11 @@ bs.onclick=async()=>{bs.disabled=true;S.textContent='Зберігаємо…';
     if(up.length){const {error}=await sb.from('site_content').upsert(up);if(error)throw error}
     if(del.length){const {error}=await sb.from('site_content').delete().in('key',del);if(error)throw error}
     dirty().forEach(el=>{if(!norm(el.textContent))el.textContent=el.dataset.o});
-    list.forEach(el=>base.set(el,el.textContent));refresh();S.textContent='Зміни збережено і вже відображаються на сайті.';
-  }catch(e){S.textContent='Не вдалося зберегти: немає права «Редагування сайту» або збій зв’язку.';bs.disabled=false}};
+    list.forEach(el=>base.set(el,el.textContent));refresh();
+    /* перевірка: читаємо так, як звичайний відвідувач */
+    const m={};(await get('site_content?select=key,value').catch(e=>{throw{message:'збережено, але відвідувачі не можуть прочитати (помилка '+e+')'}})).forEach(r=>m[r.key]=r.value);
+    if(up.some(r=>m[r.key]!==r.value))throw{message:'база прийняла запит, але зміни в ній не з’явилися'};
+    S.textContent='Збережено й перевірено: зміни вже на сайті.';
+  }catch(e){console.error(e);S.textContent='Не вдалося зберегти: '+(e.message||'збій зв’язку');bs.disabled=false}};
 }
 })();

@@ -1,5 +1,6 @@
 /* Маскот: сидить на краях блоків, перестрибує під час прокрутки, між сторінками літає крізь портал. */
 (function(){
+if(new URLSearchParams(location.search).get('edit')==='1')return;
 const css=document.createElement('style');
 css.textContent='.ms,.msp{position:absolute;left:0;top:0;width:260px;height:260px;pointer-events:none;z-index:15}'+
 '.msp{z-index:14;scale:0;transition:scale .22s}.msp.on{scale:1}'+
