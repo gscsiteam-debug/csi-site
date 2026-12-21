@@ -85,3 +85,7 @@ a.nc:hover{transform:translateY(-6px);box-shadow:0 20px 44px rgba(30,0,70,.35)}
 @media(max-width:760px){.org-svg{display:none}.org-list{display:flex}}
 
 .lang{margin-left:auto;font:700 .85rem Montserrat,sans-serif;color:var(--d);background:none;border:2px solid var(--l);border-radius:99px;padding:7px 14px;cursor:pointer}.lang+.hb,.lang~.bm{margin-left:8px}
+
+/* Ширший макет на великих екранах */
+.w{max-width:1760px;padding:0 clamp(20px,3vw,56px)}.lead,.sub,.hero .tag,.hero .ph-lead{max-width:none}
+@media(min-width:1500px){html{font-size:18px}body{font-size:1.06rem}.hero h1{font-size:4.6rem}.brand img{width:210px}nav a{font-size:.95rem}}
