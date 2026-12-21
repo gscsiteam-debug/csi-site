@@ -5,7 +5,7 @@
 create table if not exists public.members(
   email text primary key check (email = lower(email)),
   full_name text not null default '',
-  position text not null default '',
+  "position" text not null default '',
   level text not null default 'member' check (level in ('member','body')),   -- body = керівні та контрольні органи
   perms text[] not null default '{}' check (perms <@ array['site','news','docs','users','inbox']),
   active boolean not null default true,
@@ -32,9 +32,9 @@ $$ select exists(select 1 from members m where m.email=lower(trim(e)) and m.acti
 grant execute on function public.can_login(text) to anon, authenticated;
 
 -- перелік тих, кому можна надсилати заяви (лише ім'я та посада)
-create or replace function public.recipients() returns table(email text, full_name text, position text)
+create or replace function public.recipients() returns table(email text, full_name text, "position" text)
 language sql stable security definer set search_path=public as
-$$ select m.email, m.full_name, m.position from members m
+$$ select m.email, m.full_name, m."position" from members m
    where m.active and 'inbox' = any(m.perms) and public.is_member() order by m.full_name $$;
 grant execute on function public.recipients() to authenticated;
 
@@ -198,6 +198,6 @@ create policy subfile_read on storage.objects for select to authenticated using 
     or exists(select 1 from public.submissions s where s.file_path=storage.objects.name and s.to_email=jwt_email() and has_perm('inbox'))));
 
 -- ============ 7. ПЕРШИЙ АДМІНІСТРАТОР (Голова Спілки) ============
-insert into public.members(email, full_name, position, level, perms)
+insert into public.members(email, full_name, "position", level, perms)
 values ('e4885734@gmail.com', 'Зубченко Едуард Вікторович', 'Голова Спілки', 'body', array['site','news','docs','users','inbox'])
 on conflict (email) do update set level='body', perms=array['site','news','docs','users','inbox'], active=true;
