@@ -115,17 +115,46 @@ async function openDoc(id,title){
   window.addEventListener('blur',bl);window.addEventListener('focus',vis);document.addEventListener('visibilitychange',vis);window.addEventListener('beforeprint',bp);
   m.onclose=()=>{document.removeEventListener('keydown',key,true);document.removeEventListener('keyup',key,true);window.removeEventListener('blur',bl);window.removeEventListener('focus',vis);document.removeEventListener('visibilitychange',vis);window.removeEventListener('beforeprint',bp)}}
 
+/* ============ ФОРМИ ДОКУМЕНТІВ ============ */
+const lib=(src)=>new Promise((ok,no)=>{if($('script[src="'+src+'"]'))return ok();const x=document.createElement('script');x.src=src;x.onload=ok;x.onerror=()=>{x.remove();no(new Error('Не вдалося завантажити бібліотеку'))};document.head.appendChild(x)});
+function printDoc(text){const d=document.createElement('div');d.id='printdoc';d.textContent=text;document.body.appendChild(d);document.body.classList.add('printing');
+  window.addEventListener('afterprint',()=>{d.remove();document.body.classList.remove('printing')},{once:true});window.print()}
+function fillForm(t,R){
+  let n=0;const html=esc(t.body).replace(/_{3,}|☐/g,x=>x==='☐'?'<input type="checkbox" class="bx" data-i="'+(n++)+'">':'<textarea class="ln" rows="1" data-i="'+(n++)+'" aria-label="Поле '+n+'"></textarea>');
+  const role=t.to_role==='secretary'?'Генеральний секретар':'Голова Спілки';const def=R.find(r=>(r.position||'').includes(role));
+  const m=modal(t.title,'<p class="mut">Заповніть потрібні рядки. Решта залишиться порожньою.</p><div class="paper">'+html+'</div>'+
+    (/порушення|насильства/i.test(t.title)?'<p class="note">Якщо повідомлення стосується самого одержувача, не надсилайте його йому: зверніться до Загальних зборів.</p>':'')+
+    '<label for="fr">Кому</label><select id="fr"><option value="">Оберіть одержувача</option>'+R.map(r=>'<option value="'+esc(r.email)+'"'+(def&&def.email===r.email?' selected':'')+'>'+esc(r.full_name||r.email)+(r.position?' — '+esc(r.position):'')+'</option>').join('')+'</select><p><button class="btn" id="fs" type="button">Сформувати й надіслати</button></p>',true);
+  m.noBackdrop=true;
+  $$('textarea.ln',m).forEach(a=>a.oninput=()=>{a.style.height='auto';a.style.height=a.scrollHeight+'px'});
+  $('#fs',m).onclick=async()=>{const to=$('#fr',m).value;if(!to){toast('Оберіть одержувача.',true);return}
+    const f=$$('.paper [data-i]',m);if(!f.some(x=>x.type==='checkbox'?x.checked:x.value.trim())){toast('Заповніть документ.',true);return}
+    let i=0;const body=t.body.replace(/_{3,}|☐/g,x=>{const el=f[i++];return x==='☐'?(el.checked?'☒':'☐'):(el.value.trim()||x)});
+    $('#fs',m).disabled=true;const r=await sb.from('submissions').insert({from_email:EMAIL,from_name:ME.full_name||'',to_email:to,template_id:t.id,title:t.title.slice(0,300),body});
+    if(r.error){$('#fs',m).disabled=false;fail(r.error)}else{m.close();toast('Документ надіслано.');route()}}}
+function viewSub(s){const m=modal(s.title,'<div class="paper">'+esc(s.body)+'</div><p><button class="btn sm" type="button" id="pr">Друк / PDF</button></p>',true);$('#pr',m).onclick=()=>printDoc(s.body)}
+async function uploadDoc(file,meta){
+  let html='';
+  if(ext(file.name)==='docx'){await lib('https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js');html=(await mammoth.convertToHtml({arrayBuffer:await file.arrayBuffer()})).value}
+  else{const base='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';await lib(base+'pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc=base+'pdf.worker.min.js';
+    const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer(),isEvalSupported:false}).promise;
+    for(let i=1;i<=pdf.numPages;i++){toast('Сторінка '+i+' з '+pdf.numPages);const pg=await pdf.getPage(i),vp=pg.getViewport({scale:1000/pg.getViewport({scale:1}).width}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
+      await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;html+='<img alt="Сторінка '+i+'" src="'+c.toDataURL('image/jpeg',.7)+'">'}}
+  const r=await sb.from('documents').insert({...meta,body_html:html,updated_by:EMAIL});if(r.error)throw r.error}
+
 /* ============ ЗАЯВИ (для всіх членів) ============ */
 VIEWS.apply=async v=>{
   const [tp,rc,sb2]=await Promise.all([sb.from('templates').select('*').order('title'),sb.rpc('recipients'),sb.from('submissions').select('*').eq('from_email',EMAIL).order('created_at',{ascending:false})]);
-  if(tp.error)throw tp.error;const T=tp.data||[],R=rc.data||[],S=sb2.data||[];
-  v.innerHTML='<div class="pcard"><h2>Шаблони заяв</h2>'+(T.length?'<div class="dl2">'+T.map(t=>'<div class="dli st"><b>'+esc(t.title)+'</b><span>'+esc(t.description)+'</span>'+(t.file_path?'<button class="btn sm" data-tp="'+t.id+'" type="button">Завантажити шаблон</button>':'')+'</div>').join('')+'</div>':'<p class="mut">Шаблонів поки що немає.</p>')+'</div>'+
+  if(tp.error)throw tp.error;const all=tp.data||[],T=all.filter(t=>!t.body),F=all.filter(t=>t.body&&(t.to_role!=='body'||ME.level==='body')),R=rc.data||[],S=sb2.data||[];
+  v.innerHTML='<div class="pcard"><h2>Створити документ</h2><div class="dl2">'+F.map(t=>'<button type="button" class="dli" data-f="'+t.id+'"><b>'+esc(t.title)+'</b><span>'+esc(t.description)+'</span></button>').join('')+'</div></div><div class="pcard"><h2>Шаблони заяв</h2>'+(T.length?'<div class="dl2">'+T.map(t=>'<div class="dli st"><b>'+esc(t.title)+'</b><span>'+esc(t.description)+'</span>'+(t.file_path?'<button class="btn sm" data-tp="'+t.id+'" type="button">Завантажити шаблон</button>':'')+'</div>').join('')+'</div>':'<p class="mut">Шаблонів поки що немає.</p>')+'</div>'+
   '<div class="pcard"><h2>Надіслати документ</h2><p class="mut">Заповніть шаблон, збережіть файл і надішліть його відповідальній особі. Вона побачить документ у своїх «Вхідних», а статус розгляду Ви побачите нижче.</p>'+
   '<form id="sf"><label for="sr">Кому</label><select id="sr" required><option value="">Оберіть одержувача</option>'+R.map(r=>'<option value="'+esc(r.email)+'">'+esc(r.full_name||r.email)+(r.position?' — '+esc(r.position):'')+'</option>').join('')+'</select>'+
   '<label for="st">Шаблон</label><select id="st"><option value="">Інший документ</option>'+T.map(t=>'<option value="'+t.id+'" data-r="'+esc(t.recipient_email||'')+'">'+esc(t.title)+'</option>').join('')+'</select>'+
   '<label for="sti">Тема</label><input id="sti" required maxlength="300"><label for="sn">Коментар (необов’язково)</label><textarea id="sn" rows="3" maxlength="3000"></textarea>'+
   '<label for="sfl">Файл (PDF, Word, Excel, JPG, PNG; до 10 МБ)</label><input id="sfl" type="file" accept=".pdf,.doc,.docx,.odt,.xls,.xlsx,.jpg,.jpeg,.png" required><p><button class="btn" type="submit">Надіслати</button></p></form></div>'+
   '<div class="pcard"><h2>Мої звернення</h2>'+(S.length?'<div class="tbl">'+S.map(s=>'<div class="row"><div><b>'+esc(s.title)+'</b><span>Кому: '+esc((R.find(r=>r.email===s.to_email)||{}).full_name||s.to_email)+' · '+esc(fd(s.created_at))+'</span>'+(s.reply?'<span class="rp">Відповідь: '+esc(s.reply)+'</span>':'')+'</div><span class="stt s-'+s.status+'">'+esc(STAT[s.status])+'</span></div>').join('')+'</div>':'<p class="mut">Ви ще нічого не надсилали.</p>')+'</div>';
+  $$('[data-f]',v).forEach(b=>b.onclick=()=>fillForm(F.find(x=>x.id===b.dataset.f),R));
+  const mine=S.filter(x=>x.body);if(mine.length){const c=document.createElement('div');c.className='pcard';c.innerHTML='<h3>Мої сформовані документи</h3><div class="dl2">'+mine.map(x=>'<button type="button" class="dli" data-s="'+x.id+'"><b>'+esc(x.title)+'</b><span>'+esc(fd(x.created_at))+' · '+STAT[x.status]+'</span></button>').join('')+'</div>';v.appendChild(c);$$('[data-s]',c).forEach(b=>b.onclick=()=>viewSub(mine.find(x=>x.id===b.dataset.s)))}
   $$('[data-tp]',v).forEach(b=>b.onclick=()=>{const t=T.find(x=>x.id===b.dataset.tp);sign('templates',t.file_path,t.title+'.'+ext(t.file_path)).catch(fail)});
   $('#st',v).onchange=e=>{const o=e.target.selectedOptions[0];if(e.target.value){$('#sti').value=o.textContent;if(o.dataset.r&&R.some(r=>r.email===o.dataset.r))$('#sr').value=o.dataset.r}};
   $('#sf',v).onsubmit=async e=>{e.preventDefault();const f=$('#sfl').files[0];if(!f)return;
@@ -148,6 +177,7 @@ function openSub(s){
   '<label for="ss">Статус</label><select id="ss">'+Object.keys(STAT).filter(k=>k!=='new').map(k=>'<option value="'+k+'"'+(s.status===k?' selected':'')+'>'+STAT[k]+'</option>').join('')+'</select>'+
   '<label for="sr2">Відповідь заявнику</label><textarea id="sr2" rows="4" maxlength="3000">'+esc(s.reply)+'</textarea><p><button class="btn" id="sv" type="button">Зберегти</button></p>');
   if(s.status==='new')sb.from('submissions').update({status:'viewed'}).eq('id',s.id).then(()=>{s.status='viewed'});
+  if(s.body){const b=document.createElement('button');b.className='btn sm';b.type='button';b.textContent='Відкрити документ';b.onclick=()=>viewSub(s);$('#ss',m).before(b)}
   const d=$('#dl',m);if(d)d.onclick=()=>sign('submissions',s.file_path,s.file_name).catch(fail);
   m.onclose=()=>shell().then(route);
   $('#sv',m).onclick=async()=>{const {error}=await sb.from('submissions').update({status:$('#ss',m).value,reply:$('#sr2',m).value.trim()}).eq('id',s.id);if(error)fail(error);else{toast('Збережено.');m.close()}}}
@@ -222,6 +252,11 @@ VIEWS.site=async v=>{
     const r=h.old_value==null?await sb.from('site_content').delete().eq('key',h.key):await sb.from('site_content').upsert({key:h.key,value:h.old_value});if(r.error)fail(r.error);else{toast('Відновлено.');route()}})};
 
 /* ============ УЧАСНИКИ ТА ДОСТУПИ ============ */
+const mdocs0=VIEWS.mdocs;
+VIEWS.mdocs=async v=>{await mdocs0(v);const c=document.createElement('div');c.className='pcard';
+  c.innerHTML='<h2>Завантажити документи (PDF або DOCX)</h2><label>Розділ</label><input class="uc" value="Положення"><label>Хто бачить</label><select class="ua"><option value="members">Усі члени</option><option value="body">Лише органи Спілки</option></select><label>Файли (можна кілька)</label><input type="file" class="uf" accept=".pdf,.docx" multiple><p><button class="btn" type="button">Завантажити</button></p>';
+  v.prepend(c);const b=$('button',c);b.onclick=async()=>{b.disabled=true;try{for(const f of $('.uf',c).files)await uploadDoc(f,{title:f.name.replace(/\.\w+$/,'').replace(/_+/g,' '),category:$('.uc',c).value.trim()||'Положення',audience:$('.ua',c).value});toast('Завантажено.');route()}catch(x){fail(x);b.disabled=false}}};
+
 VIEWS.users=async v=>{
   const {data,error}=await sb.from('members').select('*').order('level',{ascending:false}).order('full_name');if(error)throw error;
   const pre=Object.keys(PRESETS).map(k=>'<option value="'+k+'">'+PRESETS[k].label+'</option>').join('');

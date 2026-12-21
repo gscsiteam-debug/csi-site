@@ -43,3 +43,10 @@ button.dli:hover{transform:translateY(-3px);box-shadow:var(--s)}.dli b{font-size
 .cb-t{display:flex;flex-direction:column;font-size:.85rem}.cb-t b{font-size:1rem}.cb-b{display:flex;gap:10px;flex-wrap:wrap}#cmsbar .btn{padding:10px 22px;font-size:.88rem}#cmsbar .btn.l{padding:8px 20px}
 body.cms-on{padding-bottom:110px}.cms-ed{outline:2px dashed rgba(135,0,255,.45);outline-offset:3px;border-radius:4px;cursor:text}.cms-ed:hover{outline-color:var(--p);background:rgba(135,0,255,.06)}.cms-ed:focus{outline:2px solid var(--p);background:rgba(135,0,255,.08)}
 .hero .cms-ed,.ns .cms-ed,.band .cms-ed{outline-color:rgba(255,255,255,.7)}
+
+.paper{white-space:pre-wrap;background:#fff;color:#111;border:1px solid #ddd;box-shadow:0 2px 12px #0001;padding:28px 24px;font:15px/1.9 "Times New Roman",serif;margin-bottom:16px}
+.paper textarea.ln{display:inline-block;width:16em;max-width:100%;min-height:0;border:0;border-bottom:1px solid #555;border-radius:0;background:#f6f1ff;color:#111;font:inherit;line-height:1.5;padding:0 4px;margin:0;resize:none;overflow:hidden;vertical-align:bottom}
+.paper input.bx{width:auto;margin:0 4px}
+.pbody img{display:block;max-width:100%;height:auto;margin:0 auto 12px;pointer-events:none}
+#printdoc{display:none}
+@media print{body.printing>*{display:none!important}body.printing>#printdoc{display:block!important;white-space:pre-wrap;font:12pt/1.5 "Times New Roman",serif;color:#000}}
