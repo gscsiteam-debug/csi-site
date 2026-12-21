@@ -56,3 +56,14 @@ body.cms-on{padding-bottom:110px}.cms-ed{outline:2px dashed rgba(135,0,255,.45);
 .cons label{display:block}.cons input:not([type=checkbox]),.cons select{width:100%}
 .cons .paper{position:sticky;top:0;max-height:75vh;overflow:auto}
 @media(max-width:800px){.cons{grid-template-columns:1fr}.cons .paper{position:static}}
+.paper{max-width:794px;margin:0 auto 16px;padding:56px 64px;white-space:normal;line-height:1.7}
+.paper p{margin:0 0 8px;text-align:justify}
+.paper p.app{margin:0 0 16px 50%;font-size:12px;text-align:left}
+.paper p.to{margin:0 0 2px 45%;text-align:left}
+.paper p.ttl{text-align:center;font-weight:700;margin:18px 0 0}.paper p.ttl.sm{margin:0 0 16px}
+.paper input:not([type=checkbox]){display:inline-block;width:auto;max-width:100%;margin:0 2px;padding:0 4px;min-height:0;height:1.6em;border:0;border-bottom:1px solid #555;border-radius:0;background:#f3edff;color:#111;font:inherit}
+.paper input[type=checkbox]{width:auto;margin:0 4px}
+.send{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:center;margin-top:12px}
+#q{width:100%}
+@media(max-width:600px){.paper{padding:20px 16px}.paper p.to,.paper p.app{margin-left:0}}
+@media print{#printdoc.paper{border:0;box-shadow:none;padding:0;max-width:none}}
