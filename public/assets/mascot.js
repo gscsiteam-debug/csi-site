@@ -46,13 +46,15 @@ function jump(from,to){const[a]=CL.jump,t0=performance.now();return new Promise(
   put({x:from.x+(to.x-from.x)*m,y:from.y+(to.y-from.y)*m-Math.sin(Math.PI*m)*110,s:from.s+(to.s-from.s)*m});
   k<1?requestAnimationFrame(f):ok()})(t0)})}
 async function move(to){busy=true;
-  if(at&&c.style.visibility!=='hidden'&&near(at)){await jump(at,to);at=to}
-  else{at=to;put(at);draw(CL.rise[0]);c.style.visibility='';await play('rise',22)}
-  put(at);busy=false}
+  let from=at;
+  if(!at||c.style.visibility==='hidden'||!near(at)){ /* не встиг: влітає зверху або знизу */
+    const up=at&&at.y>to.y;from={x:to.x,y:up?scrollY+innerHeight:scrollY-to.s*.7,s:to.s}}
+  c.style.visibility='';await jump(from,to);at=to;put(at);busy=false;check()}
 /* чи поточне місце досі вільне й видиме */
 function check(){if(busy)return;checked=performance.now();
   if(at&&inView(at)&&Math.abs(edge(at)-SEAT*at.s-at.y)<4&&clear(at,'sit',obstacles())){c.style.visibility='';
     if(at.box){const line=find();if(line&&!line.box)move(line)} /* з картки перестрибує назад на лінію */
+    if(edge(at)-scrollY<innerHeight*.35){const low=find();if(low&&edge(low)>edge(at)+60)move(low)}
     return}
   const to=find();if(to)move(to);
   else if(at&&inView(at)&&!clear(at,'sit',obstacles()))c.style.visibility='hidden'}
@@ -62,12 +64,15 @@ let scrolled=0;addEventListener('scroll',()=>{if(performance.now()-scrolled>80){
 addEventListener('resize',()=>{checked=0});
 async function arrive(){document.body.appendChild(c);c.style.visibility='hidden';
   let came=false;try{came=sessionStorage.getItem('ms-portal')==='1';sessionStorage.removeItem('ms-portal')}catch(e){}
-  await new Promise(r=>setTimeout(r,came?500:200));
+  await new Promise(r=>setTimeout(r,came?80:200));
   const to=find();
-  if(to){at=to;put(to);c.style.visibility='';
-    if(calm){draw(CL.sit[0]);return}
-    if(came&&clear(to,'come',obstacles())){await play('come');await play('sink',24)}
-    if(came)await play('rise',20)}
+  if(to){at=to;
+    const stand={x:to.x,y:edge(to)-.9*to.s,s:to.s};
+    if(came&&!calm){
+      if(clear(stand,'come',obstacles())){put(stand);c.style.visibility='';await play('come',20)} /* виходить збоку й стає */
+      else{stand.y=scrollY-to.s;} /* збоку тісно: злітає зверху */
+      c.style.visibility='';await jump(stand,to)}
+    put(to);draw(CL.sit[0]);c.style.visibility=''}
   if(!calm){busy=false;requestAnimationFrame(idle)}}
 document.addEventListener('click',async e=>{
   const a=e.target.closest('a[href]');
@@ -77,8 +82,10 @@ document.addEventListener('click',async e=>{
   try{sessionStorage.setItem('ms-portal','1')}catch(x){}
   if(busy||!at||!inView(at))return;
   e.preventDefault();busy=true;
-  const clip=clear(at,'go',obstacles())?'go':'sink';
-  await play(clip,clip==='go'?16:20);c.style.visibility='hidden';location.href=u.href});
+  /* трохи відступає ліворуч, щоб бокове віконце вмістилося на екрані */
+  const x0=at.x,x1=Math.min(x0,document.documentElement.clientWidth-at.s*.95),t0=performance.now();
+  (function slide(t){const k=Math.min(1,Math.max(0,(t-t0)/200));c.style.left=x0+(x1-x0)*k+'px';if(k<1)requestAnimationFrame(slide)})(t0);
+  await play('go',22);c.style.visibility='hidden';location.href=u.href});
 addEventListener('pageshow',e=>{if(e.persisted){at=null;busy=false;checked=0}});
 atlas.onload=arrive;atlas.src='assets/mascot.webp';
 })();
