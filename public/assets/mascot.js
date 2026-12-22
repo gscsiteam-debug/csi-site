@@ -2,14 +2,14 @@
 (function(){
 if(new URLSearchParams(location.search).get('edit')==='1')return;
 /* кліп: [перший кадр, кількість, зайнята частина кадру x0,y0,x1,y1] */
-const CL={sit:[0,12,[.175,.07,.69,.915]],go:[12,10,[.05,.05,.94,.925]],come:[22,10,[.05,.05,.66,.905]],sink:[32,8,[.1,.2,.75,.915]],rise:[40,9,[.1,.07,.74,.91]],jump:[49,4,[.17,.07,.7,.91]]};
+const CL={"sit":[0,48,[0.233,0.077,0.756,0.879]],"down":[48,11,[0.204,0.035,0.683,0.898]],"jump":[59,29,[0.138,0.073,0.765,0.985]],"fall":[88,17,[0.204,0.048,0.696,0.91]],"land":[105,9,[0.208,0.031,0.692,0.9]]};
 /* спершу лінії, де змінюється колір; рамки й картки лише коли на лініях немає місця */
 const SEAT=.645,TIERS=[[['main>:first-child','b'],['.ns','t'],['.ns','b'],['.dsec','t'],['.dsec','b'],['.band','t'],['footer','t'],['[data-ms-line]','t']],[['.gb,.dc,.card,.dp a','t']]];
 const css=document.createElement('style');css.textContent='html,body{overflow-x:clip}@media(min-width:900px){.dp a{padding-top:58px}}.ms{position:absolute;left:0;top:0;pointer-events:none;z-index:15}.msp{position:absolute;pointer-events:none;z-index:14;box-sizing:border-box;border-radius:999px;border:6px solid transparent;background:linear-gradient(#fff,#fff) padding-box,linear-gradient(#5b168f,#ff4d6d) border-box;box-shadow:0 0 22px #8700ff88}@media print{.ms,.msp{display:none}}';document.head.appendChild(css);
-const c=document.createElement('canvas');c.className='ms';c.width=c.height=480;c.setAttribute('aria-hidden','true');
+const c=document.createElement('canvas');c.className='ms';c.width=c.height=360;c.setAttribute('aria-hidden','true');
 const g=c.getContext('2d'),atlas=new Image(),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 let at=null,busy=true,checked=0,landed=0;
-const draw=i=>{g.clearRect(0,0,480,480);g.drawImage(atlas,i%10*480,Math.floor(i/10)*480,480,480,0,0,480,480)};
+const draw=i=>{g.clearRect(0,0,360,360);g.drawImage(atlas,i%10*360,Math.floor(i/10)*360,360,360,0,0,360,360)};
 const sizes=()=>innerWidth<700?[140,110,85]:[240,205,170];
 /* усе, що не можна закривати (координати документа) */
 function obstacles(){const out=[],add=r=>{if(r.width>1&&r.height>1)out.push([r.left,r.top+scrollY,r.right,r.bottom+scrollY])};
@@ -41,24 +41,31 @@ const play=(clip,fps=18)=>new Promise(ok=>{const[a,n]=CL[clip],t0=performance.no
 /* чи видно маскота хоч трохи (або щойно зник) */
 const near=p=>p.y+p.s>scrollY-innerHeight*.7&&p.y<scrollY+innerHeight*1.7;
 const tween=(ms,step)=>new Promise(ok=>{const t0=performance.now();(function f(t){const k=Math.min(1,Math.max(0,(t-t0)/ms));step(k,k*k*(3-2*k));k<1?requestAnimationFrame(f):ok()})(t0)});
-async function jump(from,to,sitting=true){const[a]=CL.jump,h=Math.min(90,40+Math.abs(to.y-from.y)*.15);
-  c.style.transformOrigin='45% 90%';
-  await tween(430,(k,e)=>{draw(k>.82&&sitting?CL.sit[0]:a+(k<.12?0:1));
-    c.style.transform='scaleY('+(k<.12?1-k:k>.85?1-(1-k)*.6:1.04)+')';
-    put({x:from.x+(to.x-from.x)*e,y:from.y+(to.y-from.y)*e-Math.sin(Math.PI*k)*h,s:from.s+(to.s-from.s)*e})});
-  c.style.transform=''}
+/* кадр кліпу за часткою k (0..1) */
+const frame=(clip,k)=>draw(CL[clip][0]+Math.min(CL[clip][1]-1,Math.floor(k*CL[clip][1])));
+const mix=(a,b,e,h=0)=>({x:a.x+(b.x-a.x)*e,y:a.y+(b.y-a.y)*e-h,s:a.s+(b.s-a.s)*e});
+const flip=(on)=>c.style.transform=on?'scaleX(-1)':'';
+/* стрибок: присів на місці → летить дугою → приземлився сидячи */
+async function jump(from,to,ms=900){const h=Math.min(90,40+Math.abs(to.y-from.y)*.15);
+  await tween(ms,k=>{const m=Math.min(1,Math.max(0,(k-.18)/.62)),e=m*m*(3-2*m);
+    frame('jump',k);flip(to.x<from.x-from.s*.3&&k<.7);put(mix(from,to,e,Math.sin(Math.PI*m)*h))});
+  flip(false)}
+/* не встиг: летить згори (чи знизу), стає на лінію й сідає */
+async function drop(from,to){const p={x:to.x,y:edge(to)-.9*to.s,s:to.s};
+  await tween(500,(k,e)=>{frame('fall',k);put(mix(from,p,k*k))});
+  await tween(330,k=>{frame('land',k);put(p)});
+  await tween(420,(k,e)=>{frame('down',k);put(mix(p,to,e))})}
 /* один плавний портал: відкрився, пропустив, закрився */
 const gate=document.createElement('div');gate.className='msp';gate.setAttribute('aria-hidden','true');
 const openGate=(cx,y,s)=>{gate.style.cssText='left:'+(cx-s*.09)+'px;top:'+(y+s*.1)+'px;width:'+s*.18+'px;height:'+s*.84+'px';document.body.appendChild(gate);
   return gate.animate([{transform:'scale(0,.3)'},{transform:'scale(1)'}],{duration:130,easing:'ease-out',fill:'forwards'}).finished};
 const closeGate=()=>gate.animate([{transform:'scale(1)'},{transform:'scale(0,.3)'}],{duration:110,easing:'ease-in',fill:'forwards'}).finished.then(()=>gate.remove());
-const standing=()=>CL.come[0]+CL.come[1]-1;
 const standAt=to=>({x:Math.min(to.x,document.documentElement.clientWidth-to.s*.95),y:edge(to)-.9*to.s,s:to.s});
 async function move(to){busy=true;
-  let from=at;
-  if(!at||c.style.visibility==='hidden'||!near(at)){ /* не встиг: влітає зверху або знизу */
-    const up=at&&at.y>to.y;from={x:to.x,y:up?scrollY+innerHeight:scrollY-to.s*.7,s:to.s}}
-  c.style.visibility='';await jump(from,to);at=to;put(at);landed=performance.now();busy=false}
+  if(at&&c.style.visibility!=='hidden'&&near(at))await jump(at,to);
+  else{const up=at&&at.y>to.y,from={x:to.x,y:up?scrollY+innerHeight:scrollY-to.s*.8,s:to.s};
+    put(from);frame('fall',0);c.style.visibility='';await drop(from,to)}
+  c.style.visibility='';at=to;put(at);landed=performance.now();busy=false}
 /* чи поточне місце досі вільне й видиме */
 function check(){if(busy)return;checked=performance.now();
   if(at&&inView(at)&&Math.abs(edge(at)-SEAT*at.s-at.y)<4&&clear(at,'sit',obstacles())){c.style.visibility='';
@@ -68,20 +75,23 @@ function check(){if(busy)return;checked=performance.now();
   if(at&&near(at)&&performance.now()-landed<500)return;
   const to=find();if(to)move(to);
   else if(at&&inView(at)&&!clear(at,'sit',obstacles()))c.style.visibility='hidden'}
-function idle(t){if(!busy&&at){draw(CL.sit[0]+Math.floor(t*.012)%CL.sit[1])}if(t-checked>600)check();requestAnimationFrame(idle)}
+function idle(t){if(!busy&&at){draw(CL.sit[0]+Math.floor(t*.024)%CL.sit[1])}if(t-checked>600)check();requestAnimationFrame(idle)}
 /* під час прокрутки перевіряємо одразу, щоб устигати стрибати */
 let wait;addEventListener('scroll',()=>{clearTimeout(wait);wait=setTimeout(check,110)},{passive:true});
 addEventListener('resize',()=>{checked=0});
 async function arrive(){document.body.appendChild(c);c.style.visibility='hidden';
   let came=false;try{came=sessionStorage.getItem('ms-portal')==='1';sessionStorage.removeItem('ms-portal')}catch(e){}
-  if(!came)await new Promise(r=>setTimeout(r,150));
+  await new Promise(r=>atlas.decode().then(r,r));
   const to=find();
   if(to){at=to;
-    if(came&&!calm){const p=standAt(to),cx=p.x+p.s*.15;
-      draw(CL.jump[0]+1);await openGate(cx,p.y,p.s);
-      await tween(280,(k,e)=>{const x=p.x-p.s*.35*(1-e);put({x,y:p.y,s:p.s});c.style.clipPath='inset(0 0 0 '+Math.max(0,cx-x)+'px)';c.style.visibility=''});
-      c.style.clipPath='';draw(standing());closeGate();await jump(p,to)}
-    put(to);draw(CL.sit[0]);c.style.visibility=''}
+    if(came&&!calm){ /* вистрибує з порталу й сідає */
+      const p=standAt(to);p.x=Math.max(0,to.x-to.s*.6);const cx=p.x+p.s*.4;
+      frame('jump',.3);await openGate(cx,p.y,p.s);
+      const out=jump(p,to,800);let open=true;
+      await tween(330,()=>{const x=parseFloat(c.style.left),mirrored=c.style.transform!=='';
+        c.style.clipPath=mirrored?'':'inset(0 0 0 '+Math.max(0,cx-x)+'px)';c.style.visibility=''});
+      c.style.clipPath='';closeGate();await out}
+    put(to);frame('sit',0);c.style.visibility=''}
   if(!calm){busy=false;requestAnimationFrame(idle)}}
 document.addEventListener('click',async e=>{
   const a=e.target.closest('a[href]');
@@ -91,10 +101,14 @@ document.addEventListener('click',async e=>{
   try{sessionStorage.setItem('ms-portal','1')}catch(x){}
   if(busy||!at||!inView(at))return;
   e.preventDefault();busy=true;
-  const p=standAt(at),cx=p.x+p.s*.75;
-  await jump(at,p,false);draw(CL.jump[0]+1);await openGate(cx,p.y,p.s);
-  await tween(260,(k,e)=>{const x=p.x+p.s*.5*e;put({x,y:p.y,s:p.s});c.style.clipPath='inset(0 '+Math.max(0,x+p.s-cx)+'px 0 0)'});
+  /* встає, присідає й застрибує в портал */
+  const p=standAt(at),cx=p.x+p.s*.9;
+  await tween(260,(k,e)=>{frame('down',1-k);put(mix(at,p,e))});
+  await openGate(cx,p.y,p.s);
+  await tween(430,k=>{const m=Math.max(0,(k-.3)/.7),x=p.x+p.s*.75*m;
+    draw(CL.jump[0]+Math.floor(Math.min(1,k)*13));put({x,y:p.y-Math.sin(m*1.6)*p.s*.12,s:p.s});
+    c.style.clipPath='inset(0 '+Math.max(0,x+p.s-cx)+'px 0 0)'});
   c.style.visibility='hidden';await closeGate();location.href=u.href});
-addEventListener('pageshow',e=>{if(e.persisted){at=null;gate.remove();c.style.clipPath='';busy=false;checked=0}});
+addEventListener('pageshow',e=>{if(e.persisted){at=null;gate.remove();c.style.clipPath='';c.style.transform='';busy=false;checked=0}});
 atlas.onload=arrive;atlas.src='assets/mascot.webp';
 })();
