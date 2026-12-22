@@ -15,7 +15,7 @@ const sizes=()=>innerWidth<700?[140,110,85]:[240,205,170];
 function obstacles(){const out=[],add=r=>{if(r.width>1&&r.height>1)out.push([r.left,r.top+scrollY,r.right,r.bottom+scrollY])};
   const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),range=document.createRange();
   for(let n;n=w.nextNode();){if(!n.data.trim()||/^(SCRIPT|STYLE|NOSCRIPT|OPTION)$/.test(n.parentNode.tagName))continue;range.selectNodeContents(n);[...range.getClientRects()].forEach(add)}
-  document.querySelectorAll('img:not(.wm),a.btn,button,input,select,textarea,label,.org-svg,#cmsbar').forEach(el=>add(el.getBoundingClientRect()));return out}
+  document.querySelectorAll('img:not(.wm),a.btn,button,input,select,textarea,label,.og2,#cmsbar').forEach(el=>add(el.getBoundingClientRect()));return out}
 const box=(x,y,s,b)=>[x+b[0]*s,y+b[1]*s,x+b[2]*s,y+b[3]*s];
 function clear(p,clip,obs){const b=box(p.x,p.y,p.s,CL[clip][2]),m=6;
   return b[0]>=0&&b[2]<=document.documentElement.clientWidth&&!obs.some(o=>b[0]-m<o[2]&&b[2]+m>o[0]&&b[1]-m<o[3]&&b[3]+m>o[1])}
