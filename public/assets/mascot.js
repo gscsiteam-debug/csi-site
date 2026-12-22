@@ -5,7 +5,7 @@ if(new URLSearchParams(location.search).get('edit')==='1')return;
 const CL={sit:[0,12,[.175,.07,.69,.915]],go:[12,10,[.05,.05,.94,.925]],come:[22,10,[.05,.05,.66,.905]],sink:[32,8,[.1,.2,.75,.915]],rise:[40,9,[.1,.07,.74,.91]],jump:[49,4,[.17,.07,.7,.91]]};
 /* спершу лінії, де змінюється колір; рамки й картки лише коли на лініях немає місця */
 const SEAT=.645,TIERS=[[['main>:first-child','b'],['.ns','t'],['.ns','b'],['.dsec','t'],['.dsec','b'],['.band','t'],['footer','t']],[['.gb,.dc,.card,.ne,.dp a,.nc','t']]];
-const css=document.createElement('style');css.textContent='.ms{position:absolute;left:0;top:0;pointer-events:none;z-index:15}@media print{.ms{display:none}}';document.head.appendChild(css);
+const css=document.createElement('style');css.textContent='html,body{overflow-x:clip}@media(min-width:900px){.dp a{padding-top:58px}}.ms{position:absolute;left:0;top:0;pointer-events:none;z-index:15}@media print{.ms{display:none}}';document.head.appendChild(css);
 const c=document.createElement('canvas');c.className='ms';c.width=c.height=480;c.setAttribute('aria-hidden','true');
 const g=c.getContext('2d'),atlas=new Image(),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 let at=null,busy=true,checked=0;
@@ -26,7 +26,9 @@ function find(){const obs=obstacles(),W=document.documentElement.clientWidth;
   for(const tier of TIERS){const list=tier.flatMap(([q,side])=>[...document.querySelectorAll(q)].filter(e=>e.offsetWidth).map(el=>({el,side})));
     for(const s of sizes()){let res=null,score=1e9;
       list.forEach(l=>{const e=edge(l),y=e-SEAT*s;
-        for(let x=W-s*.69-4;x>=-s*.17;x-=24){const p={x,y,s,el:l.el,side:l.side,box:tier===TIERS[1]};
+        /* тіло завжди в межах самої лінії чи блоку, а не поруч у повітрі */
+        const r=l.el.getBoundingClientRect();
+        for(let x=Math.min(W-s*.69-4,r.right-s*.69-8);x>=Math.max(-s*.17,r.left-s*.17);x-=24){const p={x,y,s,el:l.el,side:l.side,box:tier===TIERS[1]};
           if(!inView(p)||!clear(p,'sit',obs))continue;
           const d=Math.abs(e-scrollY-innerHeight*.6)+(W-x)*.15;if(d<score){score=d;res=p}break}});
       if(res)return res}}
