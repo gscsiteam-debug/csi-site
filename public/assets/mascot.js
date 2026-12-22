@@ -4,7 +4,7 @@ if(new URLSearchParams(location.search).get('edit')==='1')return;
 /* кліп: [перший кадр, кількість, зайнята частина кадру x0,y0,x1,y1] */
 const CL={sit:[0,12,[.175,.07,.69,.915]],go:[12,10,[.05,.05,.94,.925]],come:[22,10,[.05,.05,.66,.905]],sink:[32,8,[.1,.2,.75,.915]],rise:[40,9,[.1,.07,.74,.91]],jump:[49,4,[.17,.07,.7,.91]]};
 /* спершу лінії, де змінюється колір; рамки й картки лише коли на лініях немає місця */
-const SEAT=.645,TIERS=[[['main>:first-child','b'],['.ns','t'],['.ns','b'],['.dsec','t'],['.dsec','b'],['.band','t'],['footer','t']],[['.gb,.dc,.card,.ne,.dp a,.nc','t']]];
+const SEAT=.645,TIERS=[[['main>:first-child','b'],['.ns','t'],['.ns','b'],['.dsec','t'],['.dsec','b'],['.band','t'],['footer','t'],['[data-ms-line]','t']],[['.gb,.dc,.card,.dp a','t']]];
 const css=document.createElement('style');css.textContent='html,body{overflow-x:clip}@media(min-width:900px){.dp a{padding-top:58px}}.ms{position:absolute;left:0;top:0;pointer-events:none;z-index:15}@media print{.ms{display:none}}';document.head.appendChild(css);
 const c=document.createElement('canvas');c.className='ms';c.width=c.height=480;c.setAttribute('aria-hidden','true');
 const g=c.getContext('2d'),atlas=new Image(),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -22,7 +22,9 @@ function clear(p,clip,obs){const b=box(p.x,p.y,p.s,CL[clip][2]),m=6;
 const inView=p=>{const h=(document.querySelector('header')||{}).offsetHeight||0,b=box(p.x,p.y-scrollY,p.s,CL.sit[2]);return b[1]>=h&&b[3]<=innerHeight};
 const edge=l=>{const r=l.el.getBoundingClientRect();return(l.side==='b'?r.bottom:r.top)+scrollY};
 /* найкраще вільне місце на екрані */
-function find(){const obs=obstacles(),W=document.documentElement.clientWidth;
+function markLines(){let prev='';document.querySelectorAll('main>*,footer').forEach(el=>{const st=getComputedStyle(el),bg=st.backgroundColor+st.backgroundImage;
+    if(prev&&bg!==prev)el.setAttribute('data-ms-line','');prev=bg})}
+function find(){markLines();const obs=obstacles(),W=document.documentElement.clientWidth;
   for(const tier of TIERS){const list=tier.flatMap(([q,side])=>[...document.querySelectorAll(q)].filter(e=>e.offsetWidth).map(el=>({el,side})));
     for(const s of sizes()){let res=null,score=1e9;
       list.forEach(l=>{const e=edge(l),y=e-SEAT*s;
@@ -37,10 +39,10 @@ function put(p){c.style.width=c.style.height=p.s+'px';c.style.left=p.x+'px';c.st
 const play=(clip,fps=18)=>new Promise(ok=>{const[a,n]=CL[clip],t0=performance.now();(function f(t){const k=Math.max(0,Math.floor((t-t0)*fps/1000));
   if(k>=n)return ok();draw(a+k);requestAnimationFrame(f)})(t0)});
 /* чи видно маскота хоч трохи (або щойно зник): тоді стрибає, інакше не встиг і йде порталом */
-const near=p=>p.y+p.s>scrollY-p.s*.4&&p.y<scrollY+innerHeight+p.s*.4;
+const near=p=>p.y+p.s>scrollY-innerHeight*.7&&p.y<scrollY+innerHeight*1.7;
 function jump(from,to){const[a]=CL.jump,t0=performance.now();return new Promise(ok=>{(function f(t){
   const k=Math.min(1,Math.max(0,(t-t0)/600)),m=Math.min(1,Math.max(0,(k-.15)/.6));
-  draw(a+(k<.15?0:k<.75?1:k<.88?2:3));
+  draw(k<.15?a:k<.75?a+1:CL.sit[0]);
   put({x:from.x+(to.x-from.x)*m,y:from.y+(to.y-from.y)*m-Math.sin(Math.PI*m)*110,s:from.s+(to.s-from.s)*m});
   k<1?requestAnimationFrame(f):ok()})(t0)})}
 async function move(to){busy=true;
@@ -65,7 +67,7 @@ async function arrive(){document.body.appendChild(c);c.style.visibility='hidden'
   if(to){at=to;put(to);c.style.visibility='';
     if(calm){draw(CL.sit[0]);return}
     if(came&&clear(to,'come',obstacles())){await play('come');await play('sink',24)}
-    await play('rise',20)}
+    if(came)await play('rise',20)}
   if(!calm){busy=false;requestAnimationFrame(idle)}}
 document.addEventListener('click',async e=>{
   const a=e.target.closest('a[href]');
