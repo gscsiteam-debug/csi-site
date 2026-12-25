@@ -2,9 +2,9 @@
 (function(){
 if(new URLSearchParams(location.search).get('edit')==='1')return;
 /* кліп: [перший кадр, кількість, зайнята частина кадру x0,y0,x1,y1] */
-const CL={"sit":[0,48,[0.233,0.077,0.756,0.879]],"down":[48,11,[0.204,0.035,0.683,0.898]],"jump":[59,29,[0.138,0.073,0.765,0.985]],"fall":[88,17,[0.204,0.048,0.696,0.91]],"land":[105,9,[0.208,0.031,0.692,0.9]]};
+const CL={"sit":[0,48,[0.256,0.114,0.744,0.886]],"down":[48,11,[0.204,0.035,0.683,0.898]],"jump":[59,29,[0.138,0.073,0.765,0.985]],"fall":[88,17,[0.204,0.048,0.696,0.91]],"land":[105,9,[0.208,0.031,0.692,0.9]]};
 /* спершу лінії, де змінюється колір; рамки й картки лише коли на лініях немає місця */
-const SEAT=.645,TIERS=[[['main>:first-child','b'],['.ns','t'],['.ns','b'],['.dsec','t'],['.dsec','b'],['.band','t'],['footer','t'],['[data-ms-line]','t']],[['.gb,.dc,.card,.dp a','t']]];
+const SEAT=.875,TIERS=[[['main>:first-child','b'],['.ns','t'],['.ns','b'],['.dsec','t'],['.dsec','b'],['.band','t'],['footer','t'],['[data-ms-line]','t']],[['.gb,.dc,.card,.dp a','t']]];
 const css=document.createElement('style');css.textContent='html,body{overflow-x:clip}@media(min-width:900px){.dp a{padding-top:58px}}.ms{position:absolute;left:0;top:0;pointer-events:none;z-index:15}.msp{position:absolute;pointer-events:none;z-index:14;box-sizing:border-box;border-radius:999px;border:6px solid transparent;background:linear-gradient(#fff,#fff) padding-box,linear-gradient(#5b168f,#ff4d6d) border-box;box-shadow:0 0 22px #8700ff88}@media print{.ms,.msp{display:none}}';document.head.appendChild(css);
 const c=document.createElement('canvas');c.className='ms';c.width=c.height=360;c.setAttribute('aria-hidden','true');
 const g=c.getContext('2d'),atlas=new Image(),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -76,7 +76,7 @@ function check(){if(busy||window.csiHold)return;checked=performance.now();
   if(at&&near(at)&&performance.now()-landed<500)return;
   const to=find();if(to)move(to);
   else if(at&&inView(at)&&!clear(at,'sit',obstacles()))c.style.visibility='hidden'}
-function idle(t){if(!busy&&at){draw(CL.sit[0]+Math.floor(t*.024)%CL.sit[1])}if(t-checked>600)check();requestAnimationFrame(idle)}
+function idle(t){if(!busy&&at){draw(CL.sit[0]+Math.floor(t*0.0131)%CL.sit[1])}if(t-checked>600)check();requestAnimationFrame(idle)}
 /* під час прокрутки перевіряємо одразу, щоб устигати стрибати */
 let wait;addEventListener('scroll',()=>{clearTimeout(wait);wait=setTimeout(check,110)},{passive:true});
 addEventListener('resize',()=>{checked=0});
@@ -112,5 +112,5 @@ document.addEventListener('click',async e=>{
   c.style.visibility='hidden';await closeGate();location.href=u.href});
 addEventListener('pageshow',e=>{if(e.persisted){at=null;gate.remove();c.style.clipPath='';c.style.transform='';busy=false;checked=0}});
 window.csiMascot={el:c,free:()=>!busy};
-atlas.onload=arrive;atlas.src='assets/mascot.webp';
+atlas.onload=arrive;atlas.src='assets/mascot2.webp';
 })();

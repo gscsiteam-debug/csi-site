@@ -75,9 +75,9 @@ function chat(){close();window.csiHold=true;bub=el('div','mb','<div class="log" 
   bub.querySelector('[data-x]').onclick=close;add('assistant','Привіт! Допомогти щось знайти?');play(['listen'])}
 fab.onclick=chat;addEventListener('keydown',e=>{if(e.key==='Escape'){close();if(pn)pn.kill()}});
 /* ---------- анімації з відео ---------- */
-const CL={wave:[0,23],pat:[23,18],tickle:[41,20],hug:[61,26],dizzy:[87,24],surprise:[111,12],lift:[123,12],held:[135,12],down:[147,12],listen:[159,11],talk:[170,15],think:[185,22],point:[207,22]};
+const CL={wave:[0,23],pat:[23,18],tickle:[41,20],hug:[61,26],dizzy:[87,24],surprise:[111,12],lift:[123,12],held:[135,12],down:[147,12],listen:[159,11],talk:[170,15],think:[185,22],point:[207,22],squash:[229,9],big:[238,9],hop:[247,9]};
 const load=src=>{const i=new Image();i.src=src;return i};
-const acts=load('assets/mascot-actions.webp');
+const acts=load('assets/mascot2-actions.webp');
 const fx=document.createElement('canvas');fx.className='mx';fx.width=fx.height=256;
 let run=0,pn=null;
 function end(){run++;fx.remove();if(!pn){c.style.opacity='';if(!(bub&&bub.dataset.chat)&&!hit.matches(':hover'))window.csiHold=false}}
@@ -95,7 +95,7 @@ const act=(name,text,times=1)=>{if(pn)return;play([name,times]);if(text)say(text
 /* ---------- піаніно у верхньому куточку + «Щедрик» ---------- */
 const V={w:626,h:406,sit:[36,170,159,393]},BAR=2.786,IN_AT=5.214; /* 130 уд/хв, 3/4: два такти */
 const vid=n=>{const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='none';v.src='assets/piano-'+n+'.mp4';return v};
-let clips,audio;
+let audio;
 function gl(cv){const g=cv.getContext('webgl',{premultipliedAlpha:true});if(!g)return null;
   const sh=(t,src)=>{const o=g.createShader(t);g.shaderSource(o,src);g.compileShader(o);return o},p=g.createProgram();
   g.attachShader(p,sh(g.VERTEX_SHADER,'attribute vec2 a;varying vec2 u;void main(){u=vec2(a.x+1.,1.-a.y)/2.;gl_Position=vec4(a,0,1);}'));
@@ -115,37 +115,10 @@ function spot(S){const W=document.documentElement.clientWidth,top=(document.quer
   for(const f of[1,.82,.66,.52])for(const x of[W-V.w*k0*f-8,8]){const k=k0*f,w=V.w*k,h=V.h*k,cost=over(x,top+4,w,h,list);
     if(!best||cost<best.cost)best={x,y:top+4,k,w,h,cost};if(!cost)return best}return best}
 /* перестрибує з місця на місце (кадри стрибка зі старого спрайта) */
-const sprite=load('assets/mascot.webp');
-function hopTo(a,b,done){const j=document.createElement('canvas');j.width=j.height=360;j.style.cssText='position:fixed;z-index:55;pointer-events:none';
-  document.body.appendChild(j);const g=j.getContext('2d'),t0=performance.now();
-  (function f(t){const k=Math.min(1,Math.max(0,(t-t0)/1100)),m=Math.min(1,Math.max(0,(k-.15)/.7)),e=m*m*(3-2*m),i=59+Math.min(28,Math.floor(k*29)),s=a.s+(b.s-a.s)*e;
-    g.clearRect(0,0,360,360);g.drawImage(sprite,i%10*360,Math.floor(i/10)*360,360,360,0,0,360,360);
-    Object.assign(j.style,{left:a.x+(b.x-a.x)*e+'px',top:a.y+(b.y-a.y)*e-Math.sin(Math.PI*m)*60+'px',width:s+'px',height:s+'px'});
-    if(k<1)requestAnimationFrame(f);else{j.remove();done()}})(t0)}
-function hush(){if(audio)audio.pause()}
-function piano(){if(pn)return;close();end();
-  const cv=el('canvas','ms-piano');cv.width=V.w;cv.height=V.h;const draw=gl(cv);if(!draw)return say('Ваш браузер не показує цю сценку.');
-  clips=clips||{in:vid('in'),play:vid('play'),out:vid('out')};Object.values(clips).forEach(v=>{v.preload='auto';v.load()});clips.play.loop=true;
-  audio=audio||new Audio('assets/shchedryk.mp3');audio.loop=true;audio.volume=.18;audio.muted=true;audio.play().catch(()=>{}); /* дозвіл на звук беремо в мить кліку */
-  window.csiHold=true;const seen=shown(),r=c.getBoundingClientRect(),S=parseFloat(c.style.width)||200,p=spot(S);
-  /* квадрат старого спрайта, який точно накриває перший кадр відео */
-  const s2=(V.sit[3]-V.sit[1])*p.k/.802,home={x:p.x+V.sit[0]*p.k-.233*s2,y:p.y+V.sit[1]*p.k-.077*s2,s:s2},from=seen?{x:r.left,y:r.top,s:S}:{x:home.x,y:-s2,s:s2};
-  Object.assign(cv.style,{left:p.x+'px',top:p.y+'px',width:p.w+'px',height:p.h+'px'});
-  const bar=el('div','pn-b','<button type="button">Вимкнути музику</button><button type="button">Прибрати піаніно</button>');
-  bar.style.right='12px';bar.style.bottom='12px';
-  c.style.opacity=0;let cur,music=false,muted=false,leaving=false;const me=pn={};
-  const run=v=>{cur=v;v.currentTime=0;v.play().catch(()=>me.kill())};
-  me.kill=()=>{hush();Object.values(clips).forEach(v=>{v.pause();v.onended=null});cv.remove();bar.remove();pn=null;end()};
-  hopTo(from,home,()=>{if(pn!==me)return;document.body.append(cv,bar);run(clips.in);
-    clips.in.onended=()=>!leaving&&run(clips.play);
-    clips.out.onended=()=>{cv.remove();bar.remove();const back=c.getBoundingClientRect();hopTo(home,seen?{x:back.left,y:back.top,s:S}:{x:home.x,y:-s2,s:s2},()=>pn===me&&me.kill())};
-    (function f(){if(pn!==me)return;requestAnimationFrame(f);
-      if(!music&&!leaving&&(cur===clips.play||cur.currentTime>=IN_AT)){music=true;audio.currentTime=0;audio.muted=muted;audio.play().catch(()=>{})}
-      if(cur===clips.play&&music&&!muted){let d=((audio.currentTime%BAR)-cur.currentTime+BAR*1.5)%BAR-BAR/2;cur.playbackRate=Math.max(.9,Math.min(1.1,1+d*.6))}
-      if(cur.readyState>1)draw(cur)})()});
-  const[a,b]=bar.querySelectorAll('button');
-  a.onclick=()=>{muted=!muted;audio.muted=muted;a.textContent=muted?'Увімкнути музику':'Вимкнути музику'};
-  b.onclick=()=>{if(leaving||!cur)return;leaving=true;hush();cur.pause();bar.remove();run(clips.out)}}
+
+/* тимчасово без сценки з піаніно: лише музика */
+function piano(){if(!audio){audio=new Audio('assets/shchedryk.mp3');audio.loop=true;audio.volume=.18}
+  if(audio.paused){audio.play().catch(()=>{});say('♪ Щедрик. Щоб вимкнути, попросіть ще раз.',4000)}else{audio.pause();say('Музику вимкнено.')}}
 addEventListener('resize',()=>pn&&pn.kill&&pn.kill());
 /* ---------- взаємодії мишкою ---------- */
 let down,long,hoverT,idleT,clicks=0,clickT,asleep=false,ang=null,turn=0,rubs=0,dir=0,rubT=0;
