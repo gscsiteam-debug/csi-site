@@ -11,7 +11,7 @@ document.head.appendChild(el('style','',`.mh{position:absolute;z-index:16;cursor
 .mb form{display:flex;gap:6px;padding:0;margin:0}.mb input{flex:1;min-width:0;margin:0;padding:8px}.mb small{color:#6b5d7c}
 .mf{position:fixed;right:14px;bottom:14px;z-index:40;width:48px;height:48px;border-radius:50%;border:3px solid #2A0051;background:#fff;font:800 20px Montserrat;cursor:pointer}
 .ms-hit{outline:4px solid #ff4d6d;outline-offset:6px}
-.mx{position:absolute;pointer-events:none;z-index:15}.pc{position:fixed;z-index:54;pointer-events:none}.mb.out{animation:pop .18s reverse forwards}
+.mx{position:absolute;pointer-events:none;z-index:15}.ms-piano{position:fixed;z-index:54;pointer-events:none}.mb.out{animation:pop .18s reverse forwards}
 .pn-b{position:fixed;z-index:56;white-space:nowrap}.pn-b button{font:600 12px Montserrat,sans-serif;border:1px solid #8700FF;background:#fff;color:#2A0051;border-radius:99px;padding:6px 10px;margin:0 4px 0 0;cursor:pointer}
 .mb{animation:pop .25s cubic-bezier(.3,1.6,.5,1);transform-origin:80% 100%}@keyframes pop{from{scale:.2;opacity:0}}`));
 /* ---------- хмаринка ---------- */
@@ -124,7 +124,7 @@ function hopTo(a,b,done){const j=document.createElement('canvas');j.width=j.heig
     if(k<1)requestAnimationFrame(f);else{j.remove();done()}})(t0)}
 function hush(){if(audio)audio.pause()}
 function piano(){if(pn)return;close();end();
-  const cv=el('canvas','pc');cv.width=V.w;cv.height=V.h;const draw=gl(cv);if(!draw)return say('Ваш браузер не показує цю сценку.');
+  const cv=el('canvas','ms-piano');cv.width=V.w;cv.height=V.h;const draw=gl(cv);if(!draw)return say('Ваш браузер не показує цю сценку.');
   clips=clips||{in:vid('in'),play:vid('play'),out:vid('out')};Object.values(clips).forEach(v=>{v.preload='auto';v.load()});clips.play.loop=true;
   audio=audio||new Audio('assets/shchedryk.mp3');audio.loop=true;audio.volume=.18;audio.muted=true;audio.play().catch(()=>{}); /* дозвіл на звук беремо в мить кліку */
   window.csiHold=true;const seen=shown(),r=c.getBoundingClientRect(),S=parseFloat(c.style.width)||200,p=spot(S);
