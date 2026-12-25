@@ -73,6 +73,7 @@ async function shell(){
   if(has('site'))T.push(['site','Сайт']);
   if(has('users'))T.push(['users','Учасники та доступи']);
   if(has('inbox')){const {count}=await sb.from('requests').select('id',{count:'exact',head:true}).eq('status','new');T.splice(2,0,['req','Заявки з сайту'+(count?' <i class="bdg">'+count+'</i>':'')])}
+  if(has('inbox')){const {count}=await sb.from('child_appeals').select('id',{count:'exact',head:true}).eq('status','new');T.splice(2,0,['ap','Звернення дітей'+(count?' <i class="bdg">'+count+'</i>':'')])}
   app.innerHTML='<div class="ptop"><div><b>'+esc(ME.full_name||EMAIL)+'</b><span>'+esc(ME.position||(ME.level==='body'?'Орган Спілки':'Член Спілки'))+'</span></div><div class="pta"><a class="btn l dk" href="index.html">На сайт</a><button class="btn l dk" id="so" type="button">Вийти</button></div></div>'+
   '<nav class="ptabs" id="tabs">'+T.map(t=>'<a href="#'+t[0]+'" data-t="'+t[0]+'">'+t[1]+'</a>').join('')+'</nav><div id="view"></div>';
   $('#so').onclick=async()=>{await sb.auth.signOut();location.hash='';ME=null;loginView()};
@@ -202,6 +203,24 @@ VIEWS.req=async v=>{
   const {data,error}=await sb.from('requests').select('*').order('created_at',{ascending:false});if(error)throw error;
   v.innerHTML='<div class="pcard"><h2>Заявки з сайту</h2>'+(data.length?data.map(r=>'<details class="rq"'+(r.status==='new'?' open':'')+'><summary><b>'+esc(r.full_name)+'</b> · '+(r.topic==='violence'?'<b style="color:#c4001a">Підозра на насильство щодо дитини</b>':'Консультація')+' · '+esc(fd(r.created_at))+'</summary><p style="white-space:pre-wrap">'+esc(r.message)+'</p><p><a href="tel:'+esc(r.phone)+'">'+esc(r.phone)+'</a> · <a href="mailto:'+esc(r.email)+'">'+esc(r.email)+'</a><br>'+esc(r.reply_method||'')+(r.contact_time?' · зручний час: '+esc(r.contact_time):'')+'</p><label>Стан <select data-id="'+r.id+'">'+Object.entries(RQ).map(([k,t])=>'<option value="'+k+'"'+(k===r.status?' selected':'')+'>'+t+'</option>').join('')+'</select></label></details>').join(''):'<p class="mut">Заявок поки що немає.</p>')+'</div>';
   $$('select[data-id]',v).forEach(s=>s.onchange=async()=>{const {error}=await sb.from('requests').update({status:s.value}).eq('id',s.dataset.id);if(error)return fail(error);toast('Стан збережено')})};
+
+VIEWS.ap=async v=>{
+  const {data,error}=await sb.from('child_appeals').select('*').order('created_at',{ascending:false});if(error)throw error;
+  let cfg=null;if(has('users')){const r=await sb.from('appeal_settings').select('*').eq('id',1).single();if(r.error)throw r.error;cfg=r.data}
+  v.innerHTML=(cfg?'<div class="pcard"><h2>Сповіщення на пошту</h2><form id="as"><label>Отримувачі (по одній адресі в рядку)</label><textarea name="emails" rows="3">'+esc(cfg.emails.join('\n'))+'</textarea>'+
+    '<label>Відправник (адреса на домені, підтвердженому в Resend)</label><input name="from" value="'+esc(cfg.from_addr)+'">'+
+    '<p><label><input type="checkbox" name="on"'+(cfg.enabled?' checked':'')+'> Надсилати листи</label><br><label><input type="checkbox" name="txt"'+(cfg.include_text?' checked':'')+'> Включати текст звернення в лист</label></p>'+
+    '<button class="btn">Зберегти</button> <button type="button" class="btn l dk" id="at">Тестовий лист</button></form></div>':'')+
+  '<div class="pcard"><h2>Звернення дітей</h2>'+(data.length?data.map(r=>'<details class="rq"'+(r.status==='new'?' open':'')+'><summary><b>'+esc(new Date(r.created_at).toLocaleString('uk-UA'))+'</b> · '+RQ[r.status]+'</summary><p style="white-space:pre-wrap">'+esc(r.message)+'</p><p>Де: '+esc(r.place||'—')+'<br>Зв’язок: '+esc(r.contact||'—')+'</p><select data-id="'+r.id+'">'+Object.entries(RQ).map(([k,n])=>'<option value="'+k+'"'+(k===r.status?' selected':'')+'>'+n+'</option>').join('')+'</select></details>').join(''):'<p class="mut">Звернень немає.</p>')+'</div>';
+  $$('select[data-id]',v).forEach(x=>x.onchange=async()=>{const {error}=await sb.from('child_appeals').update({status:x.value}).eq('id',x.dataset.id);if(error)return fail(error);toast('Стан збережено')});
+  if(!cfg)return;const f=$('#as',v);
+  f.onsubmit=async e=>{e.preventDefault();
+    const emails=f.elements.emails.value.split(/[\s,;]+/).filter(Boolean);
+    const bad=emails.find(m=>!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m));if(bad)return fail(new Error('Неправильна адреса: '+bad));
+    const {error}=await sb.from('appeal_settings').update({emails,from_addr:f.elements.from.value.trim(),enabled:f.elements.on.checked,include_text:f.elements.txt.checked}).eq('id',1);
+    if(error)return fail(error);toast('Налаштування збережено')};
+  $('#at',v).onclick=async()=>{const {data,error}=await sb.rpc('appeal_test');if(error)return fail(error);toast(data)};
+};
 
 VIEWS.inbox=async v=>{
   const {data,error}=await sb.from('submissions').select('*').or('to_email.eq."'+EMAIL+'",approver.eq."'+EMAIL+'"').order('created_at',{ascending:false});if(error)throw error;
