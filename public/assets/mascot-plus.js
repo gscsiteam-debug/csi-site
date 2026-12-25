@@ -100,7 +100,7 @@ function synth(bar=0){if(!ac)return;const e=.19,t=ac.currentTime+.05;
   if(bar>3)tone([196,175,156,147][bar%4],t,6*e,.1);
   loop=setTimeout(()=>synth((bar+1)%20),6*e*1000)}
 /* якщо є assets/shchedryk.mp3, грає він; інакше синтезований */
-function sound(){hush();audio=audio||new Audio('assets/shchedryk.mp3');audio.loop=true;audio.currentTime=0;
+function sound(){hush();audio=audio||new Audio('assets/shchedryk.mp3');audio.loop=true;audio.volume=.18;audio.currentTime=0;
   audio.play().catch(e=>{if(!pn||e.name==='AbortError')return;ac=new AudioContext();ac.resume();synth()})}
 function piano(){if(pn||!pia.complete)return;close();end();window.csiHold=true;
   if(!shown()){say('Гортайте туди, де я сиджу, і я зіграю.');window.csiHold=false;return}
@@ -149,8 +149,7 @@ hit.onpointerup=e=>{clearTimeout(long);if(!down)return;const d=down;down=null;
 hit.onpointercancel=()=>{clearTimeout(long);down=null;c.style.translate='';end()};
 hit.oncontextmenu=e=>{e.preventDefault();piano()};
 hit.addEventListener('wheel',e=>{if(!fx.isConnected)act(e.deltaY>0?'think':'surprise')},{passive:true});
-addEventListener('pointermove',()=>{clearTimeout(idleT);if(asleep){asleep=false;act('surprise','Я не спав!')}
-  idleT=setTimeout(()=>{if(shown()&&!bub&&!pn){asleep=true;play(['yawn'],['sleep',0])}},60000)},{passive:true});
+
 hit.onclick=e=>{if(!e.detail)chat()}; /* клавіатура */
 hit.oncontextmenu=e=>{e.preventDefault();chat();ask('Зіграй Щедрика')};
 hit.addEventListener('wheel',e=>act(e.deltaY>0?'squash':'big',e.deltaY>0?'Гортаємо вниз.':'Гортаємо вгору.'),{passive:true});
