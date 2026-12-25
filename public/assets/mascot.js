@@ -67,7 +67,7 @@ async function move(to){busy=true;
     put(from);frame('fall',0);c.style.visibility='';await drop(from,to)}
   c.style.visibility='';at=to;put(at);landed=performance.now();busy=false}
 /* чи поточне місце досі вільне й видиме */
-function check(){if(busy)return;checked=performance.now();
+function check(){if(busy||window.csiHold)return;checked=performance.now();
   if(at&&inView(at)&&Math.abs(edge(at)-SEAT*at.s-at.y)<4&&clear(at,'sit',obstacles())){c.style.visibility='';
     if(at.box){const line=find();if(line&&!line.box)move(line)} /* з картки перестрибує назад на лінію */
     if(edge(at)-scrollY<innerHeight*.35){const low=find();if(low&&edge(low)>edge(at)+60)move(low)}
@@ -110,5 +110,6 @@ document.addEventListener('click',async e=>{
     c.style.clipPath='inset(0 '+Math.max(0,x+p.s-cx)+'px 0 0)'});
   c.style.visibility='hidden';await closeGate();location.href=u.href});
 addEventListener('pageshow',e=>{if(e.persisted){at=null;gate.remove();c.style.clipPath='';c.style.transform='';busy=false;checked=0}});
+window.csiMascot={el:c,free:()=>!busy};
 atlas.onload=arrive;atlas.src='assets/mascot.webp';
 })();

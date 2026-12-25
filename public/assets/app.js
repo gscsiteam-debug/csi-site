@@ -27,5 +27,5 @@ f.addEventListener('submit',async e=>{e.preventDefault();const c=window.CSI||{};
 if(!c.SUPABASE_URL||!c.SUPABASE_ANON_KEY){m.textContent='Форму ще не підключено. Зателефонуйте або напишіть на e-mail.';return}
 if(f.website.value)return;
 const b={full_name:f.full_name.value.trim(),phone:f.phone.value.trim(),email:f.email.value.trim(),topic:f.topic.value,message:f.message.value.trim(),reply_method:f.reply.value,contact_time:f.when.value.trim(),consent:f.consent.checked};
-try{const r=await fetch(c.SUPABASE_URL+'/rest/v1/requests',{method:'POST',headers:{apikey:c.SUPABASE_ANON_KEY,Authorization:'Bearer '+c.SUPABASE_ANON_KEY,'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify(b)});
-if(!r.ok)throw 0;f.reset();m.textContent='Дякуємо! Заявку надіслано. Ми зв’яжемося з Вами найближчим часом.'}catch(x){m.textContent='Не вдалося надіслати заявку. Спробуйте пізніше або зателефонуйте.'}})}
+try{const r=await fetch(c.SUPABASE_URL+'/rest/v1/requests',{method:'POST',headers:{apikey:c.SUPABASE_ANON_KEY,'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify(b)});
+if(!r.ok)throw new Error(r.status+' '+await r.text());f.reset();m.textContent='Дякуємо! Заявку надіслано. Ми зв’яжемося з Вами найближчим часом.'}catch(x){console.error('Заявка:',x);m.textContent='Не вдалося надіслати заявку. Спробуйте пізніше або зателефонуйте.'}})}
