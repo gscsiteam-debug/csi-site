@@ -1,5 +1,7 @@
 {
   "name": "csi-site",
   "compatibility_date": "2026-12-18",
+  "main": "worker/index.js",
+  "ai": { "binding": "AI" },
   "assets": { "directory": "./public" }
 }
